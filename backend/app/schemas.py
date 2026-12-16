@@ -1,0 +1,37 @@
+from decimal import Decimal
+from typing import Literal
+from pydantic import BaseModel,ConfigDict,Field
+class VariantIn(BaseModel):
+ color:str=Field(min_length=1,max_length=50)
+ storage_gb:int=Field(gt=0,le=4096)
+ ram_gb:int=Field(gt=0,le=1024)
+ price_uzs:Decimal=Field(gt=0,max_digits=14,decimal_places=2)
+class ProductCreate(BaseModel):
+ brand:str=Field(min_length=1,max_length=80)
+ model:str=Field(min_length=1,max_length=120)
+ description:str=Field(default="",max_length=5000)
+ condition:Literal["new","used"]="new"
+ image_url:str|None=None
+ variants:list[VariantIn]=Field(min_length=1)
+class VariantOut(VariantIn):
+ id:int
+ model_config=ConfigDict(from_attributes=True)
+class ProductOut(BaseModel):
+ id:int
+ brand:str
+ model:str
+ description:str
+ condition:str
+ image_url:str|None
+ variants:list[VariantOut]
+ model_config=ConfigDict(from_attributes=True)
+class CheckoutIn(BaseModel):
+ variant_id:int
+ name:str=Field(min_length=2,max_length=120)
+ phone:str=Field(min_length=7,max_length=32)
+ address:str=Field(min_length=5,max_length=1000)
+class InstallmentIn(CheckoutIn): term_months:Literal[12]=12
+class ApplicationDecision(BaseModel):
+ status:Literal["approved","rejected"]
+ down_payment_uzs:Decimal|None=Field(default=None,gt=0)
+ admin_note:str=Field(default="",max_length=1000)
