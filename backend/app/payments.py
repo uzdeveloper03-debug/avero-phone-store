@@ -1,0 +1,74 @@
+import hashlib
+import hmac
+import time
+from decimal import Decimal
+
+import httpx
+from fastapi import HTTPException
+
+from app.core.config import get_settings
+
+TOLOVGO_API = "https://pay.tolovgo.uz/api"
+
+
+def amount_to_uzs(amount: Decimal) -> int:
+    if amount != amount.to_integral_value():
+        raise ValueError("TolovGo accepts whole UZS amounts only")
+    value = int(amount)
+    if not 1_000 <= value <= 99_999_999:
+        raise ValueError("TolovGo payment amount must be between 1,000 and 99,999,999 UZS")
+    return value
+
+
+def verify_tolovgo_signature(query_string: str, timestamp: str, signature: str, secret: str,
+                             now: int | None = None, tolerance_seconds: int = 300) -> bool:
+    if not timestamp or not signature or not secret:
+        return False
+    try:
+        ts = int(timestamp)
+    except ValueError:
+        return False
+    current = int(time.time()) if now is None else now
+    if abs(current - ts) > tolerance_seconds:
+        return False
+    supplied = signature.removeprefix("sha256=")
+    expected = hmac.new(secret.encode(), f"{timestamp}.{query_string}".encode(),
+                        hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, supplied)
+
+
+def create_checkout(amount: int, order_id: int) -> dict:
+    settings = get_settings()
+    if not settings.tolovgo_api_key:
+        raise HTTPException(503, "TolovGo is not configured")
+    if not settings.public_api_url:
+        raise HTTPException(503, "Public API URL is not configured")
+    try:
+        response = httpx.post(
+            f"{TOLOVGO_API}/create",
+            headers={"X-Api-Key": settings.tolovgo_api_key},
+            data={"amount": amount, "note": f"AVERO order #{order_id}",
+                  "callback_url": settings.public_api_url.rstrip("/") + "/api/payments/tolovgo/callback"},
+            timeout=20,
+        )
+        response.raise_for_status()
+        data = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "TolovGo payment creation failed") from exc
+    if not data.get("ok") or not data.get("order_id") or not data.get("pay_url"):
+        raise HTTPException(502, "TolovGo returned an invalid payment response")
+    return data
+
+
+def fetch_tolovgo_status(provider_order_id: str) -> dict:
+    settings = get_settings()
+    try:
+        response = httpx.get(
+            f"{TOLOVGO_API}/status/{provider_order_id}",
+            headers={"X-Api-Key": settings.tolovgo_api_key},
+            timeout=15,
+        )
+        response.raise_for_status()
+        return response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "Could not verify payment with TolovGo") from exc
