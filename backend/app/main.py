@@ -31,7 +31,6 @@ def installment(payload:InstallmentIn,db:Session=Depends(get_db)):
  return {"id":a.id,"status":a.status,"term_months":12}
 @app.post("/api/admin/installment-applications/{application_id}/decision")
 def decision(application_id:int,payload:ApplicationDecision,db:Session=Depends(get_db),admin:dict=Depends(require_admin)):
- if settings.app_env=="production":raise HTTPException(501,"Admin authentication not implemented")
  try:a=decide_application(db,application_id,payload.status,payload.down_payment_uzs,payload.admin_note)
  except ValueError as e:raise HTTPException(422,str(e)) from e
  if a is None:raise HTTPException(404,"Application not found")
