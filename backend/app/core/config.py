@@ -7,7 +7,6 @@ class Settings(BaseSettings):
  bot_token:str=""
  admin_telegram_ids:str=""
  cors_origins:str="http://localhost:5173"
- admin_telegram_ids:str=""
  model_config=SettingsConfigDict(env_file=".env",extra="ignore")
  @property
  def admin_ids(self): return {int(x.strip()) for x in self.admin_telegram_ids.split(",") if x.strip()}
