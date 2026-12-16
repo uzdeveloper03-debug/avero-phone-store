@@ -1,37 +1,149 @@
-from fastapi import Depends,FastAPI,HTTPException
+from decimal import Decimal
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.core.config import get_settings
-from app.db import Base,engine,get_db
+
 from app import models  # noqa: F401
-from app.schemas import ApplicationDecision,CheckoutIn,InstallmentIn,ProductCreate,ProductOut
-from app.services import create_application,create_order,create_product,decide_application,list_products
+from app.core.config import get_settings
+from app.db import Base, engine, get_db
+from app.models import Order, Payment
+from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_signature
+from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductCreate, ProductOut
 from app.security import require_admin
-settings=get_settings();app=FastAPI(title="AVERO Phone Store API",version="0.1.0")
-app.add_middleware(CORSMiddleware,allow_origins=settings.cors_origin_list,allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
+from app.services import create_application, create_order, create_product, decide_application, list_products
+
+settings = get_settings()
+app = FastAPI(title="AVERO Phone Store API", version="0.2.0")
+app.add_middleware(
+    CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True,
+    allow_methods=["*"], allow_headers=["*"],
+)
+
+
 @app.on_event("startup")
 def dev_schema():
- if settings.app_env=="development":Base.metadata.create_all(bind=engine)
+    if settings.app_env == "development":
+        Base.metadata.create_all(bind=engine)
+
+
 @app.get("/health")
-def health():return {"status":"ok","service":"avero-api"}
-@app.get("/api/products",response_model=list[ProductOut])
-def products(db:Session=Depends(get_db)):return list_products(db)
-@app.post("/api/admin/products",response_model=ProductOut,status_code=201)
-def admin_product(payload:ProductCreate,db:Session=Depends(get_db),admin:dict=Depends(require_admin)):
- return create_product(db,payload)
-@app.post("/api/orders",status_code=201)
-def order(payload:CheckoutIn,db:Session=Depends(get_db)):
- o=create_order(db,**payload.model_dump())
- if o is None:raise HTTPException(404,"Variant not found")
- return {"id":o.id,"status":o.status,"payment_status":o.payment_status,"amount_uzs":str(o.amount_uzs)}
-@app.post("/api/installment-applications",status_code=201)
-def installment(payload:InstallmentIn,db:Session=Depends(get_db)):
- a=create_application(db,**payload.model_dump(exclude={"term_months"}))
- if a is None:raise HTTPException(404,"Variant not found")
- return {"id":a.id,"status":a.status,"term_months":12}
+def health():
+    return {"status": "ok", "service": "avero-api"}
+
+
+@app.get("/api/products", response_model=list[ProductOut])
+def products(db: Session = Depends(get_db)):
+    return list_products(db)
+
+
+@app.post("/api/admin/products", response_model=ProductOut, status_code=201)
+def admin_product(payload: ProductCreate, db: Session = Depends(get_db),
+                  admin: dict = Depends(require_admin)):
+    return create_product(db, payload)
+
+
+@app.post("/api/orders", status_code=201)
+def order(payload: CheckoutIn, db: Session = Depends(get_db)):
+    created = create_order(db, **payload.model_dump())
+    if created is None:
+        raise HTTPException(404, "Variant not found")
+    return {"id": created.id, "status": created.status,
+            "payment_status": created.payment_status, "amount_uzs": str(created.amount_uzs)}
+
+
+@app.post("/api/orders/{order_id}/tolovgo", status_code=201)
+def start_tolovgo_payment(order_id: int, db: Session = Depends(get_db)):
+    order_record = db.get(Order, order_id)
+    if order_record is None:
+        raise HTTPException(404, "Order not found")
+    if order_record.payment_status == "paid":
+        raise HTTPException(409, "Order is already paid")
+    existing = db.scalar(select(Payment).where(
+        Payment.order_id == order_id, Payment.status == "pending"
+    ))
+    if existing:
+        return {"payment_id": existing.id, "pay_url": existing.pay_url, "status": existing.status}
+    try:
+        amount = amount_to_uzs(Decimal(order_record.amount_uzs))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    provider = create_checkout(amount, order_record.id)
+    payment = Payment(order_id=order_record.id, provider_order_id=str(provider["order_id"]),
+                      amount_uzs=amount, pay_url=provider["pay_url"], status="pending")
+    db.add(payment)
+    db.commit()
+    db.refresh(payment)
+    return {"payment_id": payment.id, "pay_url": payment.pay_url, "status": payment.status}
+
+
+@app.get("/api/orders/{order_id}/payment")
+def order_payment_status(order_id: int, db: Session = Depends(get_db)):
+    order_record = db.get(Order, order_id)
+    if order_record is None:
+        raise HTTPException(404, "Order not found")
+    payment = db.scalar(select(Payment).where(Payment.order_id == order_id)
+                        .order_by(Payment.id.desc()))
+    return {"order_id": order_id, "order_status": order_record.status,
+            "payment_status": order_record.payment_status,
+            "provider_status": payment.status if payment else None}
+
+
+@app.get("/api/payments/tolovgo/callback")
+def tolovgo_callback(
+    request: Request, status: str, order_id: str, amount: int, note: str = "",
+    x_rox_timestamp: str = Header(default=""), x_rox_signature: str = Header(default=""),
+    db: Session = Depends(get_db),
+):
+    if not verify_tolovgo_signature(request.url.query, x_rox_timestamp, x_rox_signature,
+                                    settings.tolovgo_webhook_secret):
+        raise HTTPException(401, "Invalid TolovGo callback signature")
+    payment = db.scalar(select(Payment).where(Payment.provider_order_id == order_id))
+    if payment is None:
+        raise HTTPException(404, "Payment not found")
+    if amount != payment.amount_uzs:
+        raise HTTPException(409, "Payment amount mismatch")
+    if status != "paid":
+        if status in {"expired", "cancelled", "refunded"}:
+            payment.status = status
+            db.commit()
+        return {"ok": True, "status": payment.status}
+    verified = fetch_tolovgo_status(order_id)
+    verified_data = verified.get("data") if isinstance(verified.get("data"), dict) else {}
+    provider_status = verified.get("status", verified_data.get("status"))
+    provider_amount = verified.get("amount", verified_data.get("amount"))
+    if provider_status != "paid":
+        raise HTTPException(409, "TolovGo has not confirmed this payment")
+    if provider_amount is not None and int(provider_amount) != payment.amount_uzs:
+        raise HTTPException(409, "TolovGo verified amount mismatch")
+    payment.status = "paid"
+    order_record = db.get(Order, payment.order_id)
+    order_record.payment_status = "paid"
+    order_record.status = "assembling"
+    db.commit()
+    return {"ok": True, "status": "paid", "order_id": order_record.id}
+
+
+@app.post("/api/installment-applications", status_code=201)
+def installment(payload: InstallmentIn, db: Session = Depends(get_db)):
+    application = create_application(db, **payload.model_dump(exclude={"term_months"}))
+    if application is None:
+        raise HTTPException(404, "Variant not found")
+    return {"id": application.id, "status": application.status, "term_months": 12}
+
+
 @app.post("/api/admin/installment-applications/{application_id}/decision")
-def decision(application_id:int,payload:ApplicationDecision,db:Session=Depends(get_db),admin:dict=Depends(require_admin)):
- try:a=decide_application(db,application_id,payload.status,payload.down_payment_uzs,payload.admin_note)
- except ValueError as e:raise HTTPException(422,str(e)) from e
- if a is None:raise HTTPException(404,"Application not found")
- return {"id":a.id,"status":a.status,"down_payment_uzs":str(a.down_payment_uzs) if a.down_payment_uzs else None}
+def decision(application_id: int, payload: ApplicationDecision, db: Session = Depends(get_db),
+             admin: dict = Depends(require_admin)):
+    try:
+        application = decide_application(
+            db, application_id, payload.status, payload.down_payment_uzs, payload.admin_note
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if application is None:
+        raise HTTPException(404, "Application not found")
+    return {"id": application.id, "status": application.status,
+            "down_payment_uzs": str(application.down_payment_uzs)
+            if application.down_payment_uzs else None}
