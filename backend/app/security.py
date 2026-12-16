@@ -27,15 +27,23 @@ def validate_telegram_init_data(init_data: str, max_age_seconds: int = 86400) ->
         user = json.loads(values["user"])
     except (KeyError, ValueError, TypeError) as exc:
         raise HTTPException(401, "Invalid Telegram user data") from exc
-    if auth_date > int(time.time()) + 30 or int(time.time()) - auth_date > max_age_seconds:
+    now = int(time.time())
+    if auth_date > now + 30 or now - auth_date > max_age_seconds:
         raise HTTPException(401, "Telegram login data expired")
     return user
 
 
-def require_admin(x_telegram_init_data: str = Header(default="")) -> dict:
+def require_admin(
+    x_telegram_init_data: str = Header(default=""),
+    x_admin_api_token: str = Header(default=""),
+) -> dict:
     settings = get_settings()
     if settings.app_env != "production":
         return {"id": 0, "is_dev": True}
+    if settings.admin_api_token and hmac.compare_digest(
+        x_admin_api_token, settings.admin_api_token
+    ):
+        return {"id": -1, "via": "bot"}
     user = validate_telegram_init_data(x_telegram_init_data)
     if int(user.get("id", 0)) not in settings.admin_ids:
         raise HTTPException(403, "Administrator access required")
