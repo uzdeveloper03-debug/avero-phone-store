@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db import Base,engine,get_db
-from app import models
+from app import models  # noqa: F401
 from app.schemas import ApplicationDecision,CheckoutIn,InstallmentIn,ProductCreate,ProductOut
 from app.services import create_application,create_order,create_product,decide_application,list_products
 settings=get_settings();app=FastAPI(title="AVERO Phone Store API",version="0.1.0")
