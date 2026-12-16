@@ -1,0 +1,7 @@
+# AVERO specification
+
+Uzbekistan smartphone shop; Russian/Uzbek; UZS. Telegram bot welcome: Bizning magazinga xush kelibsiz! Telefon tanlash uchun pastdagi tugmani bosing! Buttons: Магазин (Mini App), Поддержка (configured URL). Mini App tabs: Главная, Рассрочка, Заказы; premium dark UI, search, categories, blue-violet accents.
+
+Products: brand, model, photos, color, storage, RAM, new/used condition, description, variant prices; do not track stock quantity. Checkout collects name, phone, address. Immediate purchase or 12-month store installment. Admin reviews installment applications/documents and sets down payment; statuses Ожидается, Подтверждена, Отказано. Create order only after confirmed down payment. Show schedule, payments, outstanding balance. Reminders 3 days before and on due date; overdue admin alert; no penalties/extra charges. Orders statuses: Ваш товар собирается, Передан курьеру, Доставлено.
+
+Payment: hosted provider checkout verified server-side, or manual transfer with receipt reviewed by admin. Never collect card number, expiry or CVV. Sensitive documents require lawful basis/consent, private encrypted storage, strict access, expiring URLs, audit, retention/deletion and incident response. Review Uzbekistan law and contract before production. Production gates: Telegram WebApp validation, verified admin auth, real provider, installment ledger/scheduler, private upload storage, deployment secrets and end-to-end tests.
