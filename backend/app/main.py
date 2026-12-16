@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
-from app.models import Order, Payment
+from app.models import Customer, InstallmentApplication, Order, Payment, ProductVariant
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_signature
 from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductCreate, ProductOut
 from app.security import require_admin
@@ -147,3 +147,75 @@ def decision(application_id: int, payload: ApplicationDecision, db: Session = De
     return {"id": application.id, "status": application.status,
             "down_payment_uzs": str(application.down_payment_uzs)
             if application.down_payment_uzs else None}
+
+
+@app.get("/api/admin/orders")
+def admin_orders(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    rows = db.execute(
+        select(Order, Customer, ProductVariant)
+        .join(Customer, Order.customer_id == Customer.id)
+        .join(ProductVariant, Order.variant_id == ProductVariant.id)
+        .order_by(Order.id.desc())
+        .limit(50)
+    ).all()
+    return [
+        {
+            "id": order.id,
+            "customer": customer.name,
+            "phone": customer.phone,
+            "address": customer.address,
+            "variant_id": variant.id,
+            "amount_uzs": str(order.amount_uzs),
+            "status": order.status,
+            "payment_status": order.payment_status,
+        }
+        for order, customer, variant in rows
+    ]
+
+
+@app.get("/api/admin/installment-applications")
+def admin_applications(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    rows = db.execute(
+        select(InstallmentApplication, Customer, ProductVariant)
+        .join(Customer, InstallmentApplication.customer_id == Customer.id)
+        .join(ProductVariant, InstallmentApplication.variant_id == ProductVariant.id)
+        .order_by(InstallmentApplication.id.desc())
+        .limit(50)
+    ).all()
+    return [
+        {
+            "id": application.id,
+            "customer": customer.name,
+            "phone": customer.phone,
+            "address": customer.address,
+            "variant_id": variant.id,
+            "term_months": application.term_months,
+            "down_payment_uzs": (
+                str(application.down_payment_uzs) if application.down_payment_uzs else None
+            ),
+            "status": application.status,
+            "admin_note": application.admin_note,
+        }
+        for application, customer, variant in rows
+    ]
+
+
+@app.patch("/api/admin/orders/{order_id}/status")
+def admin_update_order_status(
+    order_id: int,
+    payload: dict,
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    allowed = {"assembling", "courier", "delivered", "cancelled"}
+    status = payload.get("status")
+    if status not in allowed:
+        raise HTTPException(422, "Unsupported order status")
+    record = db.get(Order, order_id)
+    if record is None:
+        raise HTTPException(404, "Order not found")
+    if status != "cancelled" and record.payment_status != "paid":
+        raise HTTPException(409, "Cannot advance an unpaid order")
+    record.status = status
+    db.commit()
+    return {"id": record.id, "status": record.status}
