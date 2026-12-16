@@ -1,0 +1,46 @@
+from decimal import Decimal
+from sqlalchemy import Boolean,ForeignKey,Integer,Numeric,String,Text
+from sqlalchemy.orm import Mapped,mapped_column,relationship
+from app.db import Base
+class Product(Base):
+ __tablename__="products"
+ id:Mapped[int]=mapped_column(primary_key=True)
+ brand:Mapped[str]=mapped_column(String(80),index=True)
+ model:Mapped[str]=mapped_column(String(120),index=True)
+ description:Mapped[str]=mapped_column(Text,default="")
+ condition:Mapped[str]=mapped_column(String(16),default="new")
+ image_url:Mapped[str|None]=mapped_column(String(500),nullable=True)
+ is_active:Mapped[bool]=mapped_column(Boolean,default=True)
+ variants:Mapped[list["ProductVariant"]]=relationship(back_populates="product",cascade="all, delete-orphan")
+class ProductVariant(Base):
+ __tablename__="product_variants"
+ id:Mapped[int]=mapped_column(primary_key=True)
+ product_id:Mapped[int]=mapped_column(ForeignKey("products.id",ondelete="CASCADE"),index=True)
+ color:Mapped[str]=mapped_column(String(50))
+ storage_gb:Mapped[int]=mapped_column(Integer)
+ ram_gb:Mapped[int]=mapped_column(Integer)
+ price_uzs:Mapped[Decimal]=mapped_column(Numeric(14,2))
+ product:Mapped[Product]=relationship(back_populates="variants")
+class Customer(Base):
+ __tablename__="customers"
+ id:Mapped[int]=mapped_column(primary_key=True)
+ name:Mapped[str]=mapped_column(String(120))
+ phone:Mapped[str]=mapped_column(String(32),index=True)
+ address:Mapped[str]=mapped_column(Text)
+class Order(Base):
+ __tablename__="orders"
+ id:Mapped[int]=mapped_column(primary_key=True)
+ customer_id:Mapped[int]=mapped_column(ForeignKey("customers.id"))
+ variant_id:Mapped[int]=mapped_column(ForeignKey("product_variants.id"))
+ amount_uzs:Mapped[Decimal]=mapped_column(Numeric(14,2))
+ status:Mapped[str]=mapped_column(String(32),default="assembling")
+ payment_status:Mapped[str]=mapped_column(String(24),default="pending")
+class InstallmentApplication(Base):
+ __tablename__="installment_applications"
+ id:Mapped[int]=mapped_column(primary_key=True)
+ customer_id:Mapped[int]=mapped_column(ForeignKey("customers.id"))
+ variant_id:Mapped[int]=mapped_column(ForeignKey("product_variants.id"))
+ term_months:Mapped[int]=mapped_column(Integer,default=12)
+ down_payment_uzs:Mapped[Decimal|None]=mapped_column(Numeric(14,2),nullable=True)
+ status:Mapped[str]=mapped_column(String(24),default="pending")
+ admin_note:Mapped[str]=mapped_column(Text,default="")
