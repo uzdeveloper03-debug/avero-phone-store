@@ -1,0 +1,13 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+class Settings(BaseSettings):
+ app_env:str="development"
+ database_url:str="sqlite:///./avero_dev.db"
+ secret_key:str="development-only-change-me"
+ cors_origins:str="http://localhost:5173"
+ admin_telegram_ids:str=""
+ model_config=SettingsConfigDict(env_file=".env",extra="ignore")
+ @property
+ def cors_origin_list(self): return [x.strip() for x in self.cors_origins.split(",") if x.strip()]
+@lru_cache
+def get_settings(): return Settings()
