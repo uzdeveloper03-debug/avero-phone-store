@@ -16,6 +16,7 @@ class ProductCreate(BaseModel):
     description: str = Field(default="", max_length=5000)
     condition: Literal["new", "used"] = "new"
     image_url: str | None = None
+    gallery_images: list[str] = Field(default_factory=list, max_length=20)
     variants: list[VariantIn] = Field(min_length=1)
 
 
@@ -31,6 +32,7 @@ class ProductOut(BaseModel):
     description: str
     condition: str
     image_url: str | None
+    gallery_images: list[str] = Field(default_factory=list, max_length=20)
     variants: list[VariantOut]
     model_config = ConfigDict(from_attributes=True)
 
