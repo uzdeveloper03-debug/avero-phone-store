@@ -23,6 +23,7 @@ type Application = {
   storage_gb: number; ram_gb: number; passport_front_uploaded?: boolean;
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
+type BotSettings = { sell_phone_url: string; support_username: string };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
@@ -57,7 +58,7 @@ export default function App() {
   const [apiError, setApiError] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
-  const [adminSection, setAdminSection] = useState<"overview" | "products" | "orders" | "applications">("overview");
+  const [adminSection, setAdminSection] = useState<"overview" | "products" | "orders" | "applications" | "settings">("overview");
   const [lang, setLang] = useState<"ru" | "uz">("ru");
   const [category, setCategory] = useState("Все");
   const [chosen, setChosen] = useState<Product | null>(null);
@@ -77,6 +78,8 @@ export default function App() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
+  const [botSettings, setBotSettings] = useState<BotSettings>({ sell_phone_url: "", support_username: "" });
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [adminError, setAdminError] = useState("");
   const [downPayments, setDownPayments] = useState<Record<number, string>>({});
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
@@ -122,13 +125,26 @@ export default function App() {
     setAdminError("");
     try {
       const [o, a, p] = await Promise.all([
-        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products")
+        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"), api("/api/admin/bot-settings")
       ]);
-      setAdminOrders(o); setApplications(a); setAdminProducts(p);
+      setAdminOrders(o); setApplications(a); setAdminProducts(p); setBotSettings({ sell_phone_url: p?.sell_phone_url || "", support_username: p?.support_username || "" });
     } catch (error) {
       setAdminError(error instanceof Error ? error.message : "Не удалось загрузить панель");
     } finally { setAdminLoading(false); }
   }, [api]);
+
+  const saveBotSettings = async (event: FormEvent) => {
+    event.preventDefault(); setSettingsSaving(true); setAdminError(""); setAdminNotice("");
+    try {
+      const saved = await api("/api/admin/bot-settings", {
+        method: "PATCH", body: JSON.stringify(botSettings)
+      });
+      setBotSettings(saved);
+      setAdminNotice("Настройки кнопок бота сохранены. Новые значения появятся после следующего /start.");
+    } catch (error) {
+      setAdminError(error instanceof Error ? error.message : "Не удалось сохранить настройки кнопок");
+    } finally { setSettingsSaving(false); }
+  };
 
   useEffect(() => {
     webApp?.ready?.(); webApp?.expand?.();
@@ -389,7 +405,7 @@ export default function App() {
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
       <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
       <div className="admin-tabs">
-        {([["overview","Обзор"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"]] as const).map(([key,label]) =>
+        {([["overview","Обзор"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
           <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
       </div>
       {adminError && <div className="inline-error">{adminError}</div>}
@@ -427,6 +443,18 @@ export default function App() {
         </form>
         <div className="admin-block-title"><h2>Мои товары · {adminProducts.length}</h2><span className="admin-hint">Нажми «Изменить», чтобы обновить карточку</span></div>
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className="icon-button" aria-label="Редактировать товар" onClick={() => editProduct(p)}>Изменить</button><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
+      </>}
+      {!adminLoading && adminSection === "settings" && <>
+        <div className="admin-block-title"><h2>Кнопки Telegram-бота</h2></div>
+        <form className="admin-form" onSubmit={saveBotSettings}>
+          <label className="bot-setting-label">Ссылка для кнопки «Продать телефон»</label>
+          <input type="url" placeholder="https://example.com/sell-phone" value={botSettings.sell_phone_url} onChange={e => setBotSettings({...botSettings, sell_phone_url:e.target.value})} />
+          <small className="admin-hint">Укажи полную ссылку с https://. Она будет открываться при нажатии на кнопку.</small>
+          <label className="bot-setting-label">Telegram username поддержки</label>
+          <input type="text" placeholder="username без @" value={botSettings.support_username} onChange={e => setBotSettings({...botSettings, support_username:e.target.value.replace(/^@/, "")})} />
+          <small className="admin-hint">Например: avero_support. Бот сформирует ссылку https://t.me/avero_support.</small>
+          <button className="choose" disabled={settingsSaving}>{settingsSaving ? "Сохраняем…" : "Сохранить настройки кнопок"}</button>
+        </form>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
       {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Открыть фото паспорта</button> : <span>Лицевая сторона не загружена</span>}</div>{a.status === "pending" && !a.passport_front_uploaded ? <p className="document-waiting">Для решения нужна лицевая сторона паспорта.</p> : null}{a.status === "pending" && a.passport_front_uploaded ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
