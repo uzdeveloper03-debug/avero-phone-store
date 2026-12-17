@@ -7,7 +7,7 @@ import secrets
 
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -93,6 +93,95 @@ def read_bot_settings(db: Session) -> dict[str, str]:
 @app.get("/api/internal/bot-settings")
 def internal_bot_settings(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     return read_bot_settings(db)
+
+
+@app.post("/api/admin/broadcast")
+async def admin_broadcast(
+    text: str = Form(default=""),
+    button_text: str = Form(default=""),
+    button_url: str = Form(default=""),
+    file: UploadFile | None = File(default=None),
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    """Send an administrator-approved campaign to every Telegram user known to AVERO."""
+    message_text = text.strip()
+    label = button_text.strip()
+    target_url = button_url.strip()
+    if not message_text and file is None:
+        raise HTTPException(422, "Добавьте текст или медиафайл")
+    if file is not None and file.content_type not in {
+        "image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime", "image/gif"
+    }:
+        raise HTTPException(415, "Поддерживаются JPG, PNG, WEBP, GIF и MP4")
+    if file is not None and not message_text:
+        raise HTTPException(422, "Добавьте подпись к фото, GIF или видео")
+    if len(message_text) > (1024 if file else 4096):
+        raise HTTPException(422, "Слишком длинный текст рассылки")
+    keyboard = None
+    if label or target_url:
+        parsed = urlsplit(target_url)
+        if not label or len(label) > 64 or parsed.scheme != "https" or not parsed.hostname:
+            raise HTTPException(422, "Для кнопки укажите название и корректную HTTPS-ссылку")
+        keyboard = {"inline_keyboard": [[{"text": label, "url": target_url}]]}
+    if not settings.bot_token:
+        raise HTTPException(503, "Telegram BOT_TOKEN не настроен на API")
+    recipients = db.scalars(select(TelegramUser.telegram_id)).all()
+    if not recipients:
+        return {"total": 0, "sent": 0, "failed": 0, "blocked": 0, "details": []}
+    payload = await file.read(20 * 1024 * 1024 + 1) if file else b""
+    if file and len(payload) > 20 * 1024 * 1024:
+        raise HTTPException(413, "Максимальный размер файла — 20 МБ")
+    mime = file.content_type if file else ""
+    method = (
+        "sendPhoto" if mime.startswith("image/") and mime != "image/gif"
+        else "sendAnimation" if mime == "image/gif"
+        else "sendVideo" if mime.startswith("video/")
+        else "sendMessage"
+    )
+    field = {"sendPhoto": "photo", "sendAnimation": "animation", "sendVideo": "video"}.get(method)
+    sent = failed = blocked = 0
+    failures = []
+    timeout = httpx.Timeout(25.0, connect=10.0)
+    with httpx.Client(timeout=timeout) as client:
+        for telegram_id in recipients:
+            data = {"chat_id": str(telegram_id)}
+            if method == "sendMessage":
+                data["text"] = message_text
+            else:
+                data["caption"] = message_text
+            if keyboard:
+                import json
+                data["reply_markup"] = json.dumps(keyboard, ensure_ascii=False)
+            try:
+                if field:
+                    response = client.post(
+                        f"https://api.telegram.org/bot{settings.bot_token}/{method}",
+                        data=data,
+                        files={field: (file.filename or "broadcast", payload, mime)},
+                    )
+                else:
+                    response = client.post(
+                        f"https://api.telegram.org/bot{settings.bot_token}/{method}", json=data
+                    )
+                result = response.json()
+                if response.is_success and result.get("ok"):
+                    sent += 1
+                else:
+                    failed += 1
+                    description = str(result.get("description") or "Telegram API error")
+                    if "blocked by the user" in description.lower() or "bot was blocked" in description.lower():
+                        blocked += 1
+                    if len(failures) < 8:
+                        failures.append({"telegram_id": telegram_id, "reason": description[:180]})
+            except (httpx.HTTPError, ValueError) as exc:
+                failed += 1
+                if len(failures) < 8:
+                    failures.append({"telegram_id": telegram_id, "reason": type(exc).__name__})
+    return {
+        "total": len(recipients), "sent": sent, "failed": failed,
+        "blocked": blocked, "details": failures,
+    }
 
 
 @app.get("/api/admin/statistics")
