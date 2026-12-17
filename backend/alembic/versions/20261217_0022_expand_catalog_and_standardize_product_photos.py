@@ -135,7 +135,7 @@ def upgrade():
         ).scalar_one_or_none()
         url = PHOTO_URLS[(item["brand"], item["model"])]
         if product_id is None:
-            result = bind.execute(
+            bind.execute(
                 products.insert().values(
                     brand=item["brand"],
                     model=item["model"],
@@ -146,7 +146,11 @@ def upgrade():
                     is_active=True,
                 )
             )
-            product_id = result.inserted_primary_key[0]
+            product_id = bind.execute(
+                sa.select(products.c.id).where(
+                    products.c.brand == item["brand"], products.c.model == item["model"]
+                )
+            ).scalar_one()
         else:
             bind.execute(
                 products.update()
