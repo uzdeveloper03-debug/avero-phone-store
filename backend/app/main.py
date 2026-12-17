@@ -17,8 +17,11 @@ from app.services import create_application, create_order, create_product, decid
 settings = get_settings()
 app = FastAPI(title="AVERO Phone Store API", version="0.2.0")
 app.add_middleware(
-    CORSMiddleware, allow_origins=settings.cors_origin_list, allow_credentials=True,
-    allow_methods=["*"], allow_headers=["*"],
+    CORSMiddleware,
+    allow_origins=list(set(settings.cors_origin_list + ["https://avero-miniapp-production.up.railway.app"])),
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 
