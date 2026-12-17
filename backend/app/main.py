@@ -1,4 +1,6 @@
 from decimal import Decimal
+import re
+from urllib.parse import urlsplit
 import base64
 import secrets
 
@@ -73,10 +75,13 @@ def update_admin_bot_settings(payload: dict, db: Session = Depends(get_db),
                               admin: dict = Depends(require_admin)):
     sell_url = str(payload.get("sell_phone_url", "")).strip()
     support_username = str(payload.get("support_username", "")).strip().lstrip("@")
-    if sell_url and not (sell_url.startswith("https://") or sell_url.startswith("http://")):
-        raise HTTPException(422, "Ссылка «Продать телефон» должна начинаться с https://")
-    if support_username and ("/" in support_username or " " in support_username):
-        raise HTTPException(422, "Укажите только Telegram username без @")
+    if sell_url:
+        parsed = urlsplit(sell_url)
+        if (parsed.scheme not in {"https", "http"} or not parsed.hostname
+                or "." not in parsed.hostname or any(ch.isspace() for ch in sell_url)):
+            raise HTTPException(422, "Укажите полную ссылку, например https://example.com/sell")
+    if support_username and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", support_username):
+        raise HTTPException(422, "Укажите корректный Telegram username (5–32 символа, без @)")
     values = {"sell_phone_url": sell_url, "support_username": support_username}
     for key, value in values.items():
         row = db.scalar(select(BotSetting).where(BotSetting.key == key))
