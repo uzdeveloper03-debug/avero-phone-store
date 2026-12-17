@@ -191,3 +191,9 @@
 .detail-color-dot{width:14px;height:14px;flex:0 0 14px;border-radius:50%;border:1px solid #0003;box-shadow:inset 0 0 0 1px #ffffff55}
 .card-color-dot{width:10px;height:10px;border-radius:50%;border:1px solid #ffffff70;box-shadow:0 0 0 1px #0005}
 @media(max-width:380px){.detail-gallery,.detail-gallery .detail-slide{height:218px}}
+
+
+/* Admin product editor photo upload controls */
+.photo-upload-label{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px dashed #555b78;border-radius:12px;background:#141a29;color:#c9cce0;font-size:11px}
+.photo-upload-label input{width:100%;color:#dce1ef;font-size:11px}
+.photo-upload-label small{color:#a9a4ff;font-size:10px;overflow-wrap:anywhere}
