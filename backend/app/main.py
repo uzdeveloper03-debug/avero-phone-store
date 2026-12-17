@@ -8,10 +8,10 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
-from app.models import Customer, InstallmentApplication, Order, Payment, ProductVariant
+from app.models import Customer, InstallmentApplication, Order, Payment, Product, ProductVariant
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_signature
-from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductCreate, ProductOut
-from app.security import require_admin
+from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut
+from app.security import require_admin, require_telegram_user
 from app.services import create_application, create_order, create_product, decide_application, list_products
 
 settings = get_settings()
@@ -38,6 +38,71 @@ def products(db: Session = Depends(get_db)):
     return list_products(db)
 
 
+@app.get("/api/my/orders")
+def my_orders(db: Session = Depends(get_db),
+              telegram_user: dict = Depends(require_telegram_user)):
+    customer = db.scalar(select(Customer).where(Customer.telegram_id == int(telegram_user["id"])))
+    if customer is None:
+        return []
+    rows = db.execute(
+        select(Order, ProductVariant, Product)
+        .join(ProductVariant, Order.variant_id == ProductVariant.id)
+        .join(Product, ProductVariant.product_id == Product.id)
+        .where(Order.customer_id == customer.id)
+        .order_by(Order.id.desc())
+        .limit(100)
+    ).all()
+    return [
+        {
+            "id": order.id,
+            "amount_uzs": str(order.amount_uzs),
+            "status": order.status,
+            "payment_status": order.payment_status,
+            "brand": product.brand,
+            "model": product.model,
+            "image_url": product.image_url,
+            "color": variant.color,
+            "storage_gb": variant.storage_gb,
+            "ram_gb": variant.ram_gb,
+        }
+        for order, variant, product in rows
+    ]
+
+
+@app.get("/api/admin/products")
+def admin_products(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    products = db.scalars(select(Product).order_by(Product.id.desc())).all()
+    return [
+        {
+            "id": product.id, "brand": product.brand, "model": product.model,
+            "description": product.description, "condition": product.condition,
+            "image_url": product.image_url, "is_active": product.is_active,
+            "variants": [
+                {
+                    "id": variant.id, "color": variant.color,
+                    "storage_gb": variant.storage_gb, "ram_gb": variant.ram_gb,
+                    "price_uzs": str(variant.price_uzs),
+                }
+                for variant in product.variants
+            ],
+        }
+        for product in products
+    ]
+
+
+@app.patch("/api/admin/products/{product_id}/active")
+def admin_product_active(
+    product_id: int, payload: ProductActiveUpdate, db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    product.is_active = payload.is_active
+    db.commit()
+    return {"id": product.id, "is_active": product.is_active}
+
+
 @app.post("/api/admin/products", response_model=ProductOut, status_code=201)
 def admin_product(payload: ProductCreate, db: Session = Depends(get_db),
                   admin: dict = Depends(require_admin)):
@@ -45,8 +110,9 @@ def admin_product(payload: ProductCreate, db: Session = Depends(get_db),
 
 
 @app.post("/api/orders", status_code=201)
-def order(payload: CheckoutIn, db: Session = Depends(get_db)):
-    created = create_order(db, **payload.model_dump())
+def order(payload: CheckoutIn, db: Session = Depends(get_db),
+          telegram_user: dict = Depends(require_telegram_user)):
+    created = create_order(db, **payload.model_dump(), telegram_id=int(telegram_user["id"]))
     if created is None:
         raise HTTPException(404, "Variant not found")
     return {"id": created.id, "status": created.status,
@@ -126,8 +192,11 @@ def tolovgo_callback(
 
 
 @app.post("/api/installment-applications", status_code=201)
-def installment(payload: InstallmentIn, db: Session = Depends(get_db)):
-    application = create_application(db, **payload.model_dump(exclude={"term_months"}))
+def installment(payload: InstallmentIn, db: Session = Depends(get_db),
+                telegram_user: dict = Depends(require_telegram_user)):
+    application = create_application(
+        db, **payload.model_dump(exclude={"term_months"}), telegram_id=int(telegram_user["id"])
+    )
     if application is None:
         raise HTTPException(404, "Variant not found")
     return {"id": application.id, "status": application.status, "term_months": 12}
@@ -152,24 +221,24 @@ def decision(application_id: int, payload: ApplicationDecision, db: Session = De
 @app.get("/api/admin/orders")
 def admin_orders(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     rows = db.execute(
-        select(Order, Customer, ProductVariant)
+        select(Order, Customer, ProductVariant, Product)
         .join(Customer, Order.customer_id == Customer.id)
         .join(ProductVariant, Order.variant_id == ProductVariant.id)
+        .join(Product, ProductVariant.product_id == Product.id)
         .order_by(Order.id.desc())
-        .limit(50)
+        .limit(100)
     ).all()
     return [
         {
-            "id": order.id,
-            "customer": customer.name,
-            "phone": customer.phone,
-            "address": customer.address,
-            "variant_id": variant.id,
-            "amount_uzs": str(order.amount_uzs),
-            "status": order.status,
-            "payment_status": order.payment_status,
+            "id": order.id, "customer": customer.name, "phone": customer.phone,
+            "address": customer.address, "variant_id": variant.id,
+            "amount_uzs": str(order.amount_uzs), "status": order.status,
+            "payment_status": order.payment_status, "brand": product.brand,
+            "model": product.model, "image_url": product.image_url,
+            "color": variant.color, "storage_gb": variant.storage_gb,
+            "ram_gb": variant.ram_gb,
         }
-        for order, customer, variant in rows
+        for order, customer, variant, product in rows
     ]
 
 
