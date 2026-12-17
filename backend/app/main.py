@@ -194,7 +194,7 @@ async def admin_upload_product_photo(
     photo = ProductPhoto(product_id=product.id, mime_type=file.content_type, data=data)
     db.add(photo)
     db.flush()
-    photo_url = f"{settings.public_api_url.rstrip('/')}/api/product-photos/{photo.id}" if settings.public_api_url else f"/api/product-photos/{photo.id}"
+    photo_base = settings.public_api_url.rstrip("/") or "https://avero-api-production-776f8545.up.railway.app"\n    photo_url = f"{photo_base}/api/product-photos/{photo.id}"
     if slot == "main":
         product.image_url = photo_url
         product.gallery_images = [photo_url]
