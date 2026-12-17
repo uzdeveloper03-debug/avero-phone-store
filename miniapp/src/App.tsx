@@ -150,7 +150,7 @@ export default function App() {
     : { home: "Bosh sahifa", install: "Muddatli toʻlov", orders: "Buyurtmalar", admin: "Admin", hero: "Texnologiya yaqinroq", sub: "Keyingi smartfoningizni tanlang", catalog: "Ommabop modellar", all: "Barchasi", search: "Telefon qidirish", buy: "Xarid qilish", apply: "Muddatli toʻlov", send: "Davom etish", name: "Ismingiz", phone: "Telefon raqami", address: "Yetkazib berish manzili", order: "Xarid", plan: "12 oylik toʻlov", close: "Yopish" };
 
   const open = (product: Product, selectedMode: "order" | "installment") => {
-    setChosen(product); setVariantId(product.variants[0]?.id || 0); setGalleryIndex(0); setMode(selectedMode); setNotice("");
+    setChosen(product); setVariantId(product.variants[0]?.id || 0); setMode(selectedMode); setNotice("");
     setPassportFront(null); setPassportConsent(false); setPendingApplicationId(null);
   };
 
@@ -275,15 +275,26 @@ export default function App() {
   const productColors = (product: Product) => Array.from(new Set(product.variants.map(v => v.color)));
   const chosenImages = chosen ? (chosen.gallery_images?.length ? chosen.gallery_images : chosen.image_url ? [chosen.image_url] : []) : [];
   const chosenColors = chosen ? productColors(chosen) : [];
-  const visibleColors = chosenColors.length ? chosenColors.slice(0, Math.max(1, chosenImages.length)) : ["Основной"];
-  const currentColor = visibleColors[Math.min(galleryIndex, visibleColors.length - 1)];
+  const currentColor = chosen?.variants.find(v => v.id === variantId)?.color || chosenColors[0] || "Основной";
   const variantsForColor = chosen?.variants.filter(v => v.color === currentColor) || [];
-  const selectGalleryColor = (index: number) => {
-    const next = Math.max(0, Math.min(index, visibleColors.length - 1));
-    setGalleryIndex(next);
-    const matching = chosen?.variants.find(v => v.color === visibleColors[next]);
+  const colorHex = (color: string) => {
+    const c = color.toLowerCase();
+    if (c.includes("black") || c.includes("midnight") || c.includes("charcoal")) return "#20242b";
+    if (c.includes("white") || c.includes("silver") || c.includes("glacier")) return "#e7eaf0";
+    if (c.includes("pink") || c.includes("blush") || c.includes("rose")) return "#e9aebe";
+    if (c.includes("purple") || c.includes("violet") || c.includes("lilac") || c.includes("lavender")) return "#9b83d7";
+    if (c.includes("blue") || c.includes("navy") || c.includes("icy")) return "#547da9";
+    if (c.includes("green") || c.includes("graygreen")) return "#728c78";
+    if (c.includes("gold") || c.includes("champagne")) return "#c8a76d";
+    if (c.includes("orange") || c.includes("copper")) return "#d77a3f";
+    if (c.includes("red") || c.includes("burgundy") || c.includes("brown")) return "#8d3945";
+    if (c.includes("gray") || c.includes("grey") || c.includes("titanium")) return "#8a8d96";
+    if (c.includes("yellow")) return "#e5c34d";
+    return "#8d95a8";
+  };
+  const selectColor = (color: string) => {
+    const matching = chosen?.variants.find(v => v.color === color);
     if (matching) setVariantId(matching.id);
-    detailGalleryRef.current?.children[next]?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
   };
 
   const productCard = (product: Product, installment = false) => {
@@ -292,7 +303,7 @@ export default function App() {
     return (
       <article className="product" key={product.id}>
         <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).slice(0, 1).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img className="gallery-main" src={optimizedImage(url, 420)} alt={`${product.model}`} loading="lazy" decoding="async" /></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div></div>
-        <div className="card-color-list" aria-label="Доступные цвета">{productColors(product).slice(0, 5).map((color, i) => <span key={color} title={color} className={`card-color-dot tone-${i % 5}`} />)}</div>
+        <div className="card-color-list" aria-label="Доступные цвета">{productColors(product).slice(0, 5).map(color => <span key={color} title={color} className="card-color-dot" style={{ backgroundColor: colorHex(color) }} />)}</div>
         <div className="product-info product-info-compact">
           <h3>{product.brand} {product.model}</h3>
           <strong>{prices.length > 1 ? "от " : ""}{money(startingPrice)}</strong>
@@ -386,9 +397,9 @@ export default function App() {
     {passportPreview && <div className="overlay" onClick={closePassportPreview}><section className="checkout passport-preview" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={closePassportPreview}><X /></button><small>AVERO · ЗАЩИЩЁННЫЙ ДОКУМЕНТ</small><h2>Паспорт · заявка #{passportPreview.id}</h2><img src={passportPreview.url} alt="Лицевая сторона паспорта" /><a className="choose" href={passportPreview.url} download={passportPreview.filename}>Скачать изображение</a></section></div>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
-      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery" ref={detailGalleryRef} onScroll={e => { const width = e.currentTarget.clientWidth; if (width) { const next = Math.round(e.currentTarget.scrollLeft / width); if (next !== galleryIndex) { setGalleryIndex(next); const match = chosen.variants.find(v => v.color === visibleColors[next]); if (match) setVariantId(match.id); } } }}>{(chosenImages.length ? chosenImages : []).map((url, i) => <div className="gallery-slide detail-slide" key={`${url}-${i}`}><img className="gallery-main" src={optimizedImage(url, 760)} alt={`${chosen.model} · ${visibleColors[i] || "фото"}`} loading={i === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={i === 0 ? "high" : "auto"} /></div>)}</div><div className="detail-gallery-controls"><button type="button" onClick={() => selectGalleryColor(galleryIndex - 1)} disabled={galleryIndex <= 0}>‹</button><strong>{visibleColors[galleryIndex] || "Основной"}</strong><span>{Math.min(galleryIndex + 1, chosenImages.length)} / {chosenImages.length}</span><button type="button" onClick={() => selectGalleryColor(galleryIndex + 1)} disabled={galleryIndex >= chosenImages.length - 1}>›</button></div><div className="detail-color-swatches">{visibleColors.map((color, i) => <button type="button" key={color} className={galleryIndex === i ? "active" : ""} onClick={() => selectGalleryColor(i)}>{color}</button>)}</div><p className="product-description">{chosen.description}</p>
+      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{chosenImages.slice(0, 1).map(url => <div className="gallery-slide detail-slide" key={url}><img className="gallery-main" src={optimizedImage(url, 760)} alt={`${chosen.brand} ${chosen.model} · все цвета`} loading="eager" decoding="async" fetchPriority="high" /></div>)}</div><div className="detail-color-swatches" aria-label="Выберите цвет">{chosenColors.map(color => <button type="button" key={color} className={currentColor === color ? "active" : ""} onClick={() => selectColor(color)}><span className="detail-color-dot" style={{ backgroundColor: colorHex(color) }} />{color}</button>)}</div><p className="product-description">{chosen.description}</p>
       <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>
-      <label>Память и конфигурация · {currentColor}</label><select value={variantId} onChange={e => { const id = Number(e.target.value); setVariantId(id); const v = chosen.variants.find(item => item.id === id); const index = v ? chosenColors.indexOf(v.color) : -1; if (index >= 0 && index < chosenImages.length) selectGalleryColor(index); }}>{chosen.variants.map(v => <option value={v.id} key={v.id}>{v.color} · {v.storage_gb} GB / {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
+      <label>Память и конфигурация · {currentColor}</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{variantsForColor.map(v => <option value={v.id} key={v.id}>{v.storage_gb} GB · {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
       <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} />{mode === "installment" && <div className="passport-fields"><label>Паспорт · лицевая сторона<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportFront(e.target.files?.[0] || null)} /></label>{passportFront && <small>{passportFront.name}</small>}<label className="privacy-consent"><input required type="checkbox" checked={passportConsent} onChange={e => setPassportConsent(e.target.checked)} />Согласен на обработку лицевой стороны паспорта для рассмотрения заявки на рассрочку. Фото шифруется и доступно только администратору.</label><p>Банковские реквизиты и данные карты здесь не запрашиваются. Оплата проводится только через защищённую страницу платёжного провайдера.</p></div>}<button className="choose" disabled={busy}>{busy ? "Отправка…" : t.send}</button></form>{notice && <p className="notice">{notice}</p>}
     </section></div>}
 
