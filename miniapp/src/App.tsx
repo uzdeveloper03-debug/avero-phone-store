@@ -24,7 +24,7 @@ type Application = {
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
 type BotSettings = { sell_phone_url: string; support_username: string };
-type BroadcastResult = { total: number; sent: number; failed: number; blocked: number; details: { telegram_id: number; reason: string }[] };
+type BroadcastResult = { status?: string; processed?: number; total: number; sent: number; failed: number; blocked: number; details: { telegram_id: number; reason: string }[] };
 type UserStatistics = { total_users: number; active_24h: number; active_7d: number; new_today: number; new_7d: number; new_30d: number; languages: { language: string; count: number }[]; daily_registrations: { date: string; count: number }[]; updated_at?: string; };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
@@ -159,12 +159,22 @@ export default function App() {
       form.append("button_text", broadcastButtonText.trim());
       form.append("button_url", broadcastButtonUrl.trim());
       if (broadcastFile) form.append("file", broadcastFile);
-      const result = await api("/api/admin/broadcast", { method: "POST", body: form }) as BroadcastResult;
-      setBroadcastResult(result);
-      setAdminNotice("Рассылка завершена. Ниже — отчёт по доставке.");
-      setBroadcastText(""); setBroadcastButtonText(""); setBroadcastButtonUrl(""); setBroadcastFile(null);
-      const picker = document.getElementById("broadcast-file") as HTMLInputElement | null;
-      if (picker) picker.value = "";
+      const queued = await api("/api/admin/broadcast", { method: "POST", body: form }) as { job_id: string };
+      let result: BroadcastResult & { status: string; processed: number; error?: string | null };
+      for (let attempt = 0; attempt < 600; attempt++) {
+        await new Promise(resolve => window.setTimeout(resolve, 1500));
+        result = await api(`/api/admin/broadcast/${encodeURIComponent(queued.job_id)}`) as typeof result;
+        setBroadcastResult(result);
+        if (result.status === "completed") {
+          setAdminNotice("Рассылка завершена. Ниже — отчёт по доставке.");
+          setBroadcastText(""); setBroadcastButtonText(""); setBroadcastButtonUrl(""); setBroadcastFile(null);
+          const picker = document.getElementById("broadcast-file") as HTMLInputElement | null;
+          if (picker) picker.value = "";
+          return;
+        }
+        if (result.status === "failed") throw new Error(result.error || "Ошибка фоновой отправки");
+      }
+      throw new Error("Рассылка ещё выполняется. Откройте раздел позже, чтобы проверить результат.");
     } catch (error) {
       setAdminError(error instanceof Error ? error.message : "Не удалось выполнить рассылку");
     } finally { setBroadcastSending(false); }
