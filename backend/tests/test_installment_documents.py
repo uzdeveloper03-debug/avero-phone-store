@@ -67,3 +67,31 @@ def test_installment_passport_upload_download_and_deletion(monkeypatch):
         application = next(row for row in after_decision if row["id"] == application_id)
         assert application["passport_front_uploaded"] is False
         assert application["passport_back_uploaded"] is False
+
+
+def test_installment_decision_notification_uses_customer_chat(monkeypatch):
+    from decimal import Decimal
+
+    from app.main import notify_installment_customer
+
+    monkeypatch.setattr(settings, "bot_token", "test-bot-token")
+    calls = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"ok": True}
+
+    def fake_post(url, json, timeout):
+        calls.append({"url": url, "json": json, "timeout": timeout})
+        return FakeResponse()
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    assert notify_installment_customer(123456789, "approved", Decimal("1500000")) is True
+    assert calls[0]["json"]["chat_id"] == 123456789
+    assert "1 500 000 сум" in calls[0]["json"]["text"]
+
+    assert notify_installment_customer(123456789, "rejected", None) is True
+    assert "отказ" in calls[1]["json"]["text"].lower()
