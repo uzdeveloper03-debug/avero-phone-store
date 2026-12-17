@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     admin_api_token: str = ""
     cors_origins: str = "http://localhost:5173"
     tolovgo_api_key: str = ""
+    tolovgo_mode: str = "test"
     tolovgo_webhook_secret: str = ""
     public_api_url: str = ""
     webapp_url: str = ""
