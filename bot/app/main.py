@@ -27,7 +27,7 @@ async def main() -> None:
         raise RuntimeError("BOT_TOKEN is required")
 
     web_app_url = os.getenv("WEBAPP_URL", "").strip()
-    support_url = os.getenv("SUPPORT_URL", "https://t.me/").strip()
+    support_url = os.getenv("SUPPORT_URL", "").strip()
     api_url = (os.getenv("API_BASE_URL", "").strip() or os.getenv("RAILWAY_SERVICE_AVERO_API_URL", "").strip()).rstrip("/")
     internal_api_token = token
     admin_ids = get_admin_ids()
@@ -59,13 +59,28 @@ async def main() -> None:
                 )
             except (httpx.HTTPError, RuntimeError, ValueError) as exc:
                 print(f"Telegram user registration failed: {type(exc).__name__}")
+        sell_phone_url = ""
+        current_support_url = support_url
+        try:
+            configured = await api_request("GET", "/api/internal/bot-settings")
+            sell_phone_url = str(configured.get("sell_phone_url") or "").strip()
+            username = str(configured.get("support_username") or "").strip().lstrip("@")
+            if username:
+                current_support_url = f"https://t.me/{username}"
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+            print(f"Bot menu settings unavailable: {type(exc).__name__}")
         buttons = []
         if web_app_url.startswith("https://"):
-            buttons.append(
-                [InlineKeyboardButton(text="Магазин", web_app=WebAppInfo(url=web_app_url))]
-            )
-        buttons.append([InlineKeyboardButton(text="Поддержка", url=support_url)])
+            buttons.append([InlineKeyboardButton(text="Магазин", web_app=WebAppInfo(url=web_app_url))])
+        if sell_phone_url.startswith(("https://", "http://")):
+            buttons.append([InlineKeyboardButton(text="Продать телефон", url=sell_phone_url)])
+        else:
+            buttons.append([InlineKeyboardButton(text="Продать телефон", callback_data="sell_phone_not_configured")])
         buttons.append([InlineKeyboardButton(text="Документация", callback_data="show_documentation")])
+        if current_support_url.startswith("https://t.me/"):
+            buttons.append([InlineKeyboardButton(text="Поддержка", url=current_support_url)])
+        else:
+            buttons.append([InlineKeyboardButton(text="Поддержка", callback_data="support_not_configured")])
         markup = InlineKeyboardMarkup(inline_keyboard=buttons)
         try:
             if not api_url:
@@ -88,11 +103,22 @@ async def main() -> None:
             )
 
 
+    @dp.callback_query(F.data == "sell_phone_not_configured")
+    async def sell_phone_not_configured(callback: CallbackQuery) -> None:
+        await callback.answer("Ссылка для продавцов пока настраивается.", show_alert=True)
+
+    @dp.callback_query(F.data == "support_not_configured")
+    async def support_not_configured(callback: CallbackQuery) -> None:
+        await callback.answer("Контакт поддержки пока не настроен.", show_alert=True)
+
     @dp.callback_query(F.data == "show_documentation")
     async def documentation(callback: CallbackQuery) -> None:
         await callback.answer()
         try:
-            pdf_data = await build_project_profile_pdf(support_url=support_url)
+            pdf_settings = await api_request("GET", "/api/internal/bot-settings")
+            doc_username = str(pdf_settings.get("support_username") or "").strip().lstrip("@")
+            doc_support_url = f"https://t.me/{doc_username}" if doc_username else support_url
+            pdf_data = await build_project_profile_pdf(support_url=doc_support_url)
             await callback.bot.send_document(
                 chat_id=callback.from_user.id,
                 document=BufferedInputFile(pdf_data, filename="AVERO_Information_for_Customers.pdf"),
