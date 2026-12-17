@@ -25,3 +25,13 @@
 .passport-fields{display:grid;gap:10px;padding:12px;border:1px solid #ffffff1b;border-radius:14px;background:#171a2b}.passport-fields>label:not(.privacy-consent){display:grid;gap:7px;font-size:12px;color:#c8c9dc}.passport-fields input[type=file]{width:100%;padding:10px;background:#20243a;border:1px dashed #77779e;border-radius:9px;color:#ddd}.passport-fields small{color:#9da1c4;font-size:11px;overflow-wrap:anywhere}.privacy-consent{display:flex;align-items:flex-start;gap:8px;font-size:11px;line-height:1.45;color:#c6c8dc}.privacy-consent input{margin-top:2px;flex:0 0 auto}.passport-fields p{margin:0;color:#9298ba;font-size:10px;line-height:1.45}.document-actions{display:grid;gap:7px;margin:12px 0}.document-actions button{padding:9px 11px;border:1px solid #6c72b7;border-radius:9px;background:#222744;color:#fff;text-align:left;font-size:11px}.document-actions span{font-size:10px;color:#a1a5c2}
 
 .document-waiting{margin:10px 0;padding:9px;border-radius:8px;background:#352c1c;color:#f1c777;font-size:11px}
+
+
+/* Compact storefront cards and in-app passport preview */
+.product-info-compact{padding:11px 12px 12px}
+.product-info-compact h3{font-size:13px;line-height:1.35;min-height:35px;margin:0 0 7px}
+.product-info-compact strong{font-size:13px;margin:0 0 10px}
+.product-info-compact .choose{margin-top:0}
+.passport-preview{display:flex;flex-direction:column;gap:12px}
+.passport-preview>img{display:block;width:100%;max-height:58vh;object-fit:contain;border-radius:12px;background:#10121d}
+.passport-preview .choose{text-decoration:none}
