@@ -12,7 +12,6 @@ def test_installment_passport_upload_download_and_deletion(monkeypatch):
         base64.urlsafe_b64encode(b"avero-test-encryption-key-32byte"[:32]).decode(),
     )
     front = b"\xff\xd8\xfffront-test-image"
-    back = b"\xff\xd8\xffback-test-image"
     product_payload = {
         "brand": "AVERO Test",
         "model": "Passport Upload Test",
@@ -37,25 +36,28 @@ def test_installment_passport_upload_download_and_deletion(monkeypatch):
         assert application_response.status_code == 201, application_response.text
         application_id = application_response.json()["id"]
 
-        for side, image in (("front", front), ("back", back)):
-            response = client.post(
-                f"/api/installment-applications/{application_id}/documents/{side}",
-                files={"file": (f"{side}.jpg", image, "image/jpeg")},
-            )
-            assert response.status_code == 201, response.text
+        response = client.post(
+            f"/api/installment-applications/{application_id}/documents/front",
+            files={"file": ("front.jpg", front, "image/jpeg")},
+        )
+        assert response.status_code == 201, response.text
+        back_response = client.post(
+            f"/api/installment-applications/{application_id}/documents/back",
+            files={"file": ("back.jpg", front, "image/jpeg")},
+        )
+        assert back_response.status_code == 404
 
         admin_list = client.get("/api/admin/installment-applications")
         assert admin_list.status_code == 200, admin_list.text
         application = next(row for row in admin_list.json() if row["id"] == application_id)
         assert application["passport_front_uploaded"] is True
-        assert application["passport_back_uploaded"] is True
+        assert application["passport_back_uploaded"] is False
 
-        for side, expected in (("front", front), ("back", back)):
-            downloaded = client.get(
-                f"/api/admin/installment-applications/{application_id}/documents/{side}"
-            )
-            assert downloaded.status_code == 200, downloaded.text
-            assert downloaded.content == expected
+        downloaded = client.get(
+            f"/api/admin/installment-applications/{application_id}/documents/front"
+        )
+        assert downloaded.status_code == 200, downloaded.text
+        assert downloaded.content == front
 
         decision = client.post(
             f"/api/admin/installment-applications/{application_id}/decision",
