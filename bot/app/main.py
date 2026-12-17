@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import httpx
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo, BotCommand, BotCommandScopeChat
 
 from app.documents import build_project_profile_pdf
 
@@ -189,8 +189,38 @@ async def main() -> None:
             "/orders — последние заказы\n"
             "/applications — заявки на рассрочку\n"
             "/orderstatus ID assembling|courier|delivered|cancelled\n"
-            "/decision ID approved СУММА или /decision ID rejected"
+            "/decision ID approved СУММА или /decision ID rejected",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="📊 Статистика пользователей", callback_data="admin_show_stats")
+            ]]),
         )
+
+    @dp.callback_query(F.data == "admin_show_stats")
+    async def statistics_button(callback: CallbackQuery) -> None:
+        if callback.from_user.id not in admin_ids:
+            await callback.answer("Нет доступа", show_alert=True)
+            return
+        await callback.answer()
+        try:
+            data = await api_request("GET", "/api/admin/statistics")
+            languages = data.get("languages") or []
+            language_lines = [
+                f"• {item.get('language') or 'не указан'}: {item.get('count', 0)}"
+                for item in languages
+            ]
+            language_text = "\n".join(language_lines) if language_lines else "• Пока нет данных"
+            await callback.message.answer(
+                "📊 AVERO — статистика пользователей\n\n"
+                f"👥 Всего пользователей: {data.get('total_users', 0)}\n"
+                f"🟢 Активны за 24 часа: {data.get('active_24h', 0)}\n"
+                f"📅 Активны за 7 дней: {data.get('active_7d', 0)}\n\n"
+                f"🆕 Новые сегодня: {data.get('new_today', 0)}\n"
+                f"Новые за 7 дней: {data.get('new_7d', 0)}\n"
+                f"Новые за 30 дней: {data.get('new_30d', 0)}\n\n"
+                f"🌐 Языки Telegram:\n{language_text}"
+            )
+        except (httpx.HTTPError, RuntimeError, ValueError, KeyError) as exc:
+            await callback.message.answer(f"Не удалось загрузить статистику: {type(exc).__name__}")
 
     @dp.message(Command("stats"))
     async def statistics(message: Message) -> None:
@@ -302,6 +332,17 @@ async def main() -> None:
 
     bot = Bot(token)
     try:
+        admin_commands = [
+            BotCommand(command="admin", description="Панель администратора"),
+            BotCommand(command="stats", description="Статистика пользователей"),
+            BotCommand(command="orders", description="Последние заказы"),
+            BotCommand(command="applications", description="Заявки на рассрочку"),
+        ]
+        for admin_id in admin_ids:
+            try:
+                await bot.set_my_commands(admin_commands, scope=BotCommandScopeChat(chat_id=admin_id))
+            except Exception as exc:
+                print(f"Admin command menu setup failed for {admin_id}: {type(exc).__name__}")
         await dp.start_polling(bot)
     finally:
         await bot.session.close()
