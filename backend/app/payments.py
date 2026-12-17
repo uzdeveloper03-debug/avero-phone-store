@@ -40,7 +40,13 @@ def verify_tolovgo_signature(query_string: str, timestamp: str, signature: str, 
 def create_checkout(amount: int, order_id: int) -> dict:
     settings = get_settings()
     if not settings.tolovgo_api_key:
-        raise HTTPException(503, "TolovGo is not configured")
+        raise HTTPException(503, "TolovGo API key is missing; configure the test key in Railway")
+    if settings.tolovgo_mode not in {"test", "live"}:
+        raise HTTPException(503, "TOLOVGO_MODE must be test or live")
+    if settings.tolovgo_mode == "test" and not settings.tolovgo_api_key.startswith("test_"):
+        raise HTTPException(503, "Test mode requires a TolovGo test key beginning with test_")
+    if settings.tolovgo_mode == "live" and settings.tolovgo_api_key.startswith("test_"):
+        raise HTTPException(503, "Live mode requires a production TolovGo API key")
     if not settings.public_api_url:
         raise HTTPException(503, "Public API URL is not configured")
     try:
