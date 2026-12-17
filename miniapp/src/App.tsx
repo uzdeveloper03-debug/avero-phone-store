@@ -170,9 +170,11 @@ export default function App() {
           setPendingApplicationId(applicationId);
         }
         const form = new FormData(); form.append("file", passportFront);
-        await api(`/api/installment-applications/${applicationId}/documents/front`, { method: "POST", body: form });
+        const uploadResult = await api(`/api/installment-applications/${applicationId}/documents/front`, { method: "POST", body: form });
         setPendingApplicationId(null); setPassportFront(null); setPassportConsent(false);
-        setNotice("Заявка и лицевая сторона паспорта отправлены. Фото доступно только администратору и удаляется после решения.");
+        setNotice(uploadResult.admin_notification_sent
+          ? "Заявка отправлена, администратор получил уведомление с фото паспорта в Telegram."
+          : "Заявка сохранена, но Telegram не подтвердил отправку уведомления администратору. Проверьте, что администратор запустил бота командой /start.");
       } else {
         const order = await api("/api/orders", { method: "POST", body: JSON.stringify({ variant_id: variantId, name, phone, address }) });
         const payment = await api(`/api/orders/${order.id}/tolovgo`, { method: "POST" });
