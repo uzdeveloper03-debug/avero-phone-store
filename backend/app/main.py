@@ -110,7 +110,7 @@ def ensure_missing_iphone_pro_models():
         {
             "model": "iPhone 15 Pro Max",
             "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
-            "prices": {256: 14929000, 512: 19161000, 1024: 18245000},
+            "prices": {256: 18340000, 512: 15840000, 1024: 17999000},
             "storage": [256, 512, 1024], "display": "6.7 дюйма, 2796 × 1290",
             "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
