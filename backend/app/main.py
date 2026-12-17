@@ -7,7 +7,7 @@ import secrets
 
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -95,8 +95,80 @@ def internal_bot_settings(db: Session = Depends(get_db), admin: dict = Depends(r
     return read_bot_settings(db)
 
 
-@app.post("/api/admin/broadcast")
+broadcast_jobs: dict[str, dict] = {}
+
+
+async def run_broadcast_job(
+    job_id: str,
+    recipients: list[int],
+    message_text: str,
+    keyboard: dict | None,
+    payload: bytes,
+    mime: str,
+    filename: str,
+    bot_token: str,
+) -> None:
+    job = broadcast_jobs[job_id]
+    job["status"] = "sending"
+    method = (
+        "sendPhoto" if mime.startswith("image/") and mime != "image/gif"
+        else "sendAnimation" if mime == "image/gif"
+        else "sendVideo" if mime.startswith("video/")
+        else "sendMessage"
+    )
+    field = {"sendPhoto": "photo", "sendAnimation": "animation", "sendVideo": "video"}.get(method)
+    timeout = httpx.Timeout(25.0, connect=10.0)
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            reusable_file_id = None
+            for telegram_id in recipients:
+                data = {"chat_id": str(telegram_id)}
+                data["text" if method == "sendMessage" else "caption"] = message_text
+                if keyboard:
+                    import json
+                    data["reply_markup"] = json.dumps(keyboard, ensure_ascii=False)
+                try:
+                    if field and reusable_file_id:
+                        data[field] = reusable_file_id
+                        response = await client.post(
+                            f"https://api.telegram.org/bot{bot_token}/{method}", json=data
+                        )
+                    elif field:
+                        response = await client.post(
+                            f"https://api.telegram.org/bot{bot_token}/{method}",
+                            data=data,
+                            files={field: (filename or "broadcast", payload, mime)},
+                        )
+                    else:
+                        response = await client.post(
+                            f"https://api.telegram.org/bot{bot_token}/{method}", json=data
+                        )
+                    result = response.json()
+                    if response.is_success and result.get("ok"):
+                        job["sent"] += 1
+                        if field and not reusable_file_id:
+                            reusable_file_id = (result.get("result") or {}).get(field, {}).get("file_id")
+                    else:
+                        job["failed"] += 1
+                        description = str(result.get("description") or "Telegram API error")
+                        if "blocked by the user" in description.lower() or "bot was blocked" in description.lower():
+                            job["blocked"] += 1
+                        if len(job["details"]) < 8:
+                            job["details"].append({"telegram_id": telegram_id, "reason": description[:180]})
+                except (httpx.HTTPError, ValueError) as exc:
+                    job["failed"] += 1
+                    if len(job["details"]) < 8:
+                        job["details"].append({"telegram_id": telegram_id, "reason": type(exc).__name__})
+                job["processed"] = job["sent"] + job["failed"]
+        job["status"] = "completed"
+    except Exception as exc:
+        job["status"] = "failed"
+        job["error"] = type(exc).__name__
+
+
+@app.post("/api/admin/broadcast", status_code=202)
 async def admin_broadcast(
+    background_tasks: BackgroundTasks,
     text: str = Form(default=""),
     button_text: str = Form(default=""),
     button_url: str = Form(default=""),
@@ -104,7 +176,7 @@ async def admin_broadcast(
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    """Send an administrator-approved campaign to every Telegram user known to AVERO."""
+    """Queue a campaign and return immediately so large audiences cannot time out the Mini App."""
     message_text = text.strip()
     label = button_text.strip()
     target_url = button_url.strip()
@@ -126,70 +198,30 @@ async def admin_broadcast(
         keyboard = {"inline_keyboard": [[{"text": label, "url": target_url}]]}
     if not settings.bot_token:
         raise HTTPException(503, "Telegram BOT_TOKEN не настроен на API")
-    recipients = db.scalars(select(TelegramUser.telegram_id)).all()
-    if not recipients:
-        return {"total": 0, "sent": 0, "failed": 0, "blocked": 0, "details": []}
+    recipients = list(db.scalars(select(TelegramUser.telegram_id)).all())
     payload = await file.read(20 * 1024 * 1024 + 1) if file else b""
     if file and len(payload) > 20 * 1024 * 1024:
         raise HTTPException(413, "Максимальный размер файла — 20 МБ")
-    mime = file.content_type if file else ""
-    method = (
-        "sendPhoto" if mime.startswith("image/") and mime != "image/gif"
-        else "sendAnimation" if mime == "image/gif"
-        else "sendVideo" if mime.startswith("video/")
-        else "sendMessage"
-    )
-    field = {"sendPhoto": "photo", "sendAnimation": "animation", "sendVideo": "video"}.get(method)
-    sent = failed = blocked = 0
-    failures = []
-    timeout = httpx.Timeout(25.0, connect=10.0)
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        reusable_file_id = None
-        for telegram_id in recipients:
-            data = {"chat_id": str(telegram_id)}
-            if method == "sendMessage":
-                data["text"] = message_text
-            else:
-                data["caption"] = message_text
-            if keyboard:
-                import json
-                data["reply_markup"] = json.dumps(keyboard, ensure_ascii=False)
-            try:
-                if field and reusable_file_id:
-                    data[field] = reusable_file_id
-                    response = await client.post(
-                        f"https://api.telegram.org/bot{settings.bot_token}/{method}", json=data
-                    )
-                elif field:
-                    response = await client.post(
-                        f"https://api.telegram.org/bot{settings.bot_token}/{method}",
-                        data=data,
-                        files={field: (file.filename or "broadcast", payload, mime)},
-                    )
-                else:
-                    response = await client.post(
-                        f"https://api.telegram.org/bot{settings.bot_token}/{method}", json=data
-                    )
-                result = response.json()
-                if response.is_success and result.get("ok"):
-                    sent += 1
-                    if field and not reusable_file_id:
-                        reusable_file_id = (result.get("result") or {}).get(field, {}).get("file_id")
-                else:
-                    failed += 1
-                    description = str(result.get("description") or "Telegram API error")
-                    if "blocked by the user" in description.lower() or "bot was blocked" in description.lower():
-                        blocked += 1
-                    if len(failures) < 8:
-                        failures.append({"telegram_id": telegram_id, "reason": description[:180]})
-            except (httpx.HTTPError, ValueError) as exc:
-                failed += 1
-                if len(failures) < 8:
-                    failures.append({"telegram_id": telegram_id, "reason": type(exc).__name__})
-    return {
-        "total": len(recipients), "sent": sent, "failed": failed,
-        "blocked": blocked, "details": failures,
+    job_id = secrets.token_urlsafe(18)
+    broadcast_jobs[job_id] = {
+        "job_id": job_id, "status": "queued", "total": len(recipients),
+        "processed": 0, "sent": 0, "failed": 0, "blocked": 0,
+        "details": [], "error": None,
     }
+    background_tasks.add_task(
+        run_broadcast_job, job_id, recipients, message_text, keyboard, payload,
+        file.content_type if file else "", file.filename if file else "broadcast",
+        settings.bot_token,
+    )
+    return {"job_id": job_id, **broadcast_jobs[job_id]}
+
+
+@app.get("/api/admin/broadcast/{job_id}")
+def admin_broadcast_status(job_id: str, admin: dict = Depends(require_admin)):
+    job = broadcast_jobs.get(job_id)
+    if job is None:
+        raise HTTPException(404, "Рассылка не найдена или сервер был перезапущен")
+    return job
 
 
 @app.get("/api/admin/statistics")
