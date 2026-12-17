@@ -63,13 +63,20 @@ def upgrade():
     redmi17_id = conn.execute(sa.select(product_ids.c.id).where(
         product_ids.c.brand == "Xiaomi", product_ids.c.model == "Redmi 17"
     )).scalar_one()
-    conn.execute(variants.delete().where(variants.c.product_id == redmi17_id))
+    conn.execute(variants.update().where(
+        variants.c.product_id == redmi17_id, variants.c.color == "Blue"
+    ).values(color="Deep Blue"))
+    conn.execute(variants.update().where(
+        variants.c.product_id == redmi17_id, variants.c.color == "Silver"
+    ).values(color="Oak Green"))
+    conn.execute(variants.update().where(
+        variants.c.product_id == redmi17_id, variants.c.ram_gb == 8
+    ).values(ram_gb=6))
     conn.execute(variants.insert(), [
         {"product_id": redmi17_id, "color": color, "storage_gb": storage,
          "ram_gb": ram, "price_uzs": price}
         for color in ("Black", "Deep Blue", "Oak Green")
-        for storage, ram, price in ((128, 4, 2220000), (256, 4, 2350000),
-                                    (128, 6, 2420000), (256, 6, 2590000))
+        for storage, ram, price in ((256, 4, 2350000), (128, 6, 2420000))
     ])
     conn.execute(
         products.update()
