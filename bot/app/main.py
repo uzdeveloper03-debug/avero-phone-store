@@ -2,9 +2,9 @@ import asyncio
 import os
 
 import httpx
-from aiogram import Bot, Dispatcher
+from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 
 
 def get_admin_ids() -> set[int]:
@@ -63,10 +63,54 @@ async def main() -> None:
                 [InlineKeyboardButton(text="Магазин", web_app=WebAppInfo(url=web_app_url))]
             )
         buttons.append([InlineKeyboardButton(text="Поддержка", url=support_url)])
-        await message.answer(
-            "Bizning magazinga xush kelibsiz! Telefon tanlash uchun pastdagi tugmani bosing!",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
-        )
+        markup = InlineKeyboardMarkup(inline_keyboard=buttons)
+        try:
+            if not api_url or not admin_api_token:
+                raise RuntimeError("Banner API is not configured")
+            async with httpx.AsyncClient(timeout=25) as client:
+                response = await client.get(
+                    f"{api_url}/api/internal/start-banner",
+                    headers={"X-Admin-Api-Token": admin_api_token},
+                )
+                response.raise_for_status()
+            await message.answer_photo(
+                photo=BufferedInputFile(response.content, filename="avero-start-banner"),
+                reply_markup=markup,
+            )
+        except (httpx.HTTPError, RuntimeError) as exc:
+            print(f"Start banner delivery failed: {type(exc).__name__}")
+            await message.answer(
+                "Приветственный баннер пока не загружен. Администратор может отправить его с подписью /setbanner.",
+                reply_markup=markup,
+            )
+
+    @dp.message(F.photo, F.caption.startswith("/setbanner"))
+    async def set_start_banner(message: Message, bot: Bot) -> None:
+        if not is_admin(message, admin_ids):
+            return
+        if not api_url or not admin_api_token:
+            await message.answer("Не настроено соединение с API.")
+            return
+        photo = message.photo[-1]
+        try:
+            telegram_file = await bot.get_file(photo.file_id)
+            image_stream = await bot.download_file(telegram_file.file_path)
+            image_data = image_stream.getvalue() if hasattr(image_stream, "getvalue") else image_stream.read()
+            async with httpx.AsyncClient(timeout=30) as client:
+                response = await client.post(
+                    f"{api_url}/api/internal/start-banner",
+                    headers={"X-Admin-Api-Token": admin_api_token},
+                    files={"file": ("avero-start-banner.jpg", image_data, "image/jpeg")},
+                )
+                response.raise_for_status()
+                result = response.json()
+            await message.answer(
+                f"Баннер AVERO сохранён в PostgreSQL ({result['size_bytes']} байт). "
+                "Теперь он будет показываться при каждом запуске /start."
+            )
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+            print(f"Start banner upload failed: {type(exc).__name__}")
+            await message.answer("Не удалось сохранить баннер. Проверьте доступность API.")
 
     @dp.message(Command("admin"))
     async def admin(message: Message) -> None:
