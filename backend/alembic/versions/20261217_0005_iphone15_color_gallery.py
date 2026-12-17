@@ -126,6 +126,21 @@ def upgrade():
     )
 
 
+    # Use manufacturer color names and only list memory options that are seeded.
+    note15_ids = sa.select(product_ids.c.id).where(
+        product_ids.c.brand == "Xiaomi", product_ids.c.model == "Redmi Note 15 Pro"
+    )
+    conn.execute(variants.update().where(
+        variants.c.product_id.in_(note15_ids), variants.c.color == "Light Blue"
+    ).values(color="Glacier Blue"))
+    conn.execute(variants.update().where(
+        variants.c.product_id.in_(note15_ids), variants.c.color == "Gold"
+    ).values(color="Titanium Gray"))
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "Xiaomi", products.c.model == "Redmi Note 17")
+        .values(description="6.99-inch AMOLED 120 Hz; Snapdragon 6s 4G Gen 2; main camera 50 MP; front camera 16 MP; 7700 mAh battery; 45 W charging; IP65; seeded configurations 6/256 and 8/256 GB.")
+    )
     # Samsung and HONOR color-specific photo galleries.
     conn.execute(
         products.update()
