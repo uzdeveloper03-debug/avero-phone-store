@@ -33,6 +33,7 @@ class Customer(Base):
     name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(32), index=True)
     address: Mapped[str] = mapped_column(Text)
+    telegram_id: Mapped[int | None] = mapped_column(Integer, unique=True, index=True, nullable=True)
 
 
 class Order(Base):
