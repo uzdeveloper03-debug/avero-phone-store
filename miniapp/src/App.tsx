@@ -38,8 +38,16 @@ const statusClass = (value: string) => ["paid", "delivered", "approved"].include
 export default function App() {
   const webApp = window.Telegram?.WebApp;
   const initData = webApp?.initData || "";
-  const telegramId = webApp?.initDataUnsafe?.user?.id;
-  const isAdmin = telegramId === ADMIN_TELEGRAM_ID;
+  // Telegram may expose the signed user payload before initDataUnsafe is populated.
+  // Parse the same user object from initData as a fallback; the API still verifies its signature.
+  let telegramId = webApp?.initDataUnsafe?.user?.id;
+  if (!telegramId && initData) {
+    try {
+      const rawUser = new URLSearchParams(initData).get("user");
+      if (rawUser) telegramId = JSON.parse(rawUser)?.id;
+    } catch { /* Invalid initData is rejected by the backend. */ }
+  }
+  const isAdmin = Number(telegramId) === ADMIN_TELEGRAM_ID;
 
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(true);
