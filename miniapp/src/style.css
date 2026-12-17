@@ -430,3 +430,34 @@ nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
 .statistics-header .refresh-button:disabled{opacity:.6}
 @media(min-width:520px){.statistics-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.statistics-card{padding:17px}.statistics-panel{padding:18px}.registration-chart{height:165px}.registration-track{height:110px}}
 @media(max-width:360px){.statistics-header{flex-direction:column}.statistics-header .refresh-button{align-self:flex-end}.statistics-card{padding:11px}.statistics-card strong{font-size:24px}.statistics-card>div span{font-size:9px}}
+
+
+/* AVERO broadcast composer */
+.broadcast-form{gap:11px}
+.broadcast-audience{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid #425c91;border-radius:14px;background:linear-gradient(115deg,#1a3153,#28214c)}
+.broadcast-audience>svg{color:#8bdcff;flex:0 0 auto}
+.broadcast-audience div{display:grid;gap:3px}
+.broadcast-audience strong{font-size:13px;color:#f3f7ff}
+.broadcast-audience small{font-size:10px;color:#aebcda}
+.broadcast-form textarea{width:100%;min-height:112px;resize:vertical;padding:13px;border:1px solid #3a527c;border-radius:12px;background:#0c1423;color:#f4f6ff;font:inherit;font-size:13px;line-height:1.5}
+.broadcast-form textarea:focus,.broadcast-form input:focus{outline:none;border-color:#65baff;box-shadow:0 0 0 2px #438fff28}
+.broadcast-counter{margin-top:-7px;text-align:right;font-size:9px;color:#858eaa}
+.broadcast-file{display:flex;align-items:center;gap:10px;min-height:48px;padding:12px;border:1px dashed #526b9b;border-radius:12px;background:#121b2d;color:#c8d9f5;font-size:11px;cursor:pointer}
+.broadcast-file svg{color:#9e9aff;flex:0 0 auto}
+.broadcast-file span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.broadcast-file input{width:1px;height:1px;position:absolute;opacity:0;pointer-events:none}
+.broadcast-remove{align-self:flex-end}
+.broadcast-divider{height:1px;background:#303a56;margin:7px 0}
+.broadcast-form .admin-block-title{margin:0;align-items:center}
+.broadcast-form .admin-block-title h3{font-size:13px;margin:0;color:#e8eaff}
+.broadcast-warning{padding:12px;border:1px solid #66502d;border-radius:12px;background:#302719;color:#e9d5aa;font-size:10px;line-height:1.55}
+.broadcast-submit{margin-top:4px;min-height:46px}
+.broadcast-report{margin-top:15px}
+.broadcast-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.broadcast-report-grid>div{padding:12px;border:1px solid #343d5b;border-radius:12px;background:#151d30;display:grid;gap:5px}
+.broadcast-report-grid small{font-size:10px;color:#9ca6c2}
+.broadcast-report-grid strong{font-size:22px;color:#f7f8ff}
+.broadcast-failures{display:grid;gap:7px;margin-top:14px;padding-top:12px;border-top:1px solid #343d55}
+.broadcast-failures b{font-size:11px;color:#e6e9f6}
+.broadcast-failures small{font-size:9px;color:#aeb6ce;overflow-wrap:anywhere}
+@media(min-width:520px){.broadcast-report-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
