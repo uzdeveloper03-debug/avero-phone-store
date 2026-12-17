@@ -446,7 +446,7 @@ export default function App() {
         <div className="card-color-list" aria-label={tx("Доступные цвета","Mavjud ranglar")}>{productColors(product).map(color => <span key={color} title={color} className="card-color-dot" style={{ backgroundColor: colorHex(color) }} />)}</div>
         <div className="product-info product-info-compact">
           <h3>{product.brand} {product.model}</h3>
-          <strong>{prices.length > 1 ? tx("от ","dan ") : ""}{displayMoney(startingPrice)}</strong>
+          <strong>{prices.length > 1 ? (lang === "uz" ? `${displayMoney(startingPrice)} dan` : `от ${displayMoney(startingPrice)}`) : displayMoney(startingPrice)}</strong>
           <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? ui.choose : ui.more}<ChevronRight size={16} /></button>
           {!installment && <button type="button" className="compare-toggle" onClick={() => toggleCompare(product.id)}>{compareIds.includes(product.id) ? tx("✓ В сравнении","✓ Taqqoslashda") : tx("＋ Сравнить","＋ Taqqoslash")}</button>}
         </div>
@@ -476,7 +476,7 @@ export default function App() {
     </header>
 
     {tab === "home" && <>
-      <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{botSettings.hero_title || t.hero}<br /><span>{tx("в твоём стиле.","oʻz uslubingda.")}</span></h1><p>{botSettings.hero_subtitle || t.sub}</p><div className="orb orb1" /><div className="orb orb2" /><div className="hero-foot">{tx("НОВАЯ КОЛЛЕКЦИЯ","YANGI TOʻPLAM")} <ChevronRight size={15} /></div></section>
+      <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{lang === "uz" && botSettings.hero_title === "Технологии ближе" ? t.hero : botSettings.hero_title || t.hero}<br /><span>{tx("в твоём стиле.","oʻz uslubingda.")}</span></h1><p>{lang === "uz" && botSettings.hero_subtitle === "Выбирай свой следующий смартфон" ? t.sub : botSettings.hero_subtitle || t.sub}</p><div className="orb orb1" /><div className="orb orb2" /><div className="hero-foot">{tx("НОВАЯ КОЛЛЕКЦИЯ","YANGI TOʻPLAM")} <ChevronRight size={15} /></div></section>
       <div className="categories">{[t.all, ...Array.from(new Set(products.map(p => p.brand)))].map(item => <button key={item} className={category === (item === t.all ? "Все" : item) ? "active" : ""} onClick={() => setCategory(item === t.all ? "Все" : item)}>{item}</button>)}</div>
       {botSettings.announcement_text && <div className="store-announcement">{botSettings.announcement_text}</div>}
       <div className="catalog-tools"><label>{tx("Состояние","Holati")} <select value={conditionFilter} onChange={e=>setConditionFilter(e.target.value)}><option value="all">{tx("Любое","Barchasi")}</option><option value="new">{tx("Новый","Yangi")}</option><option value="used">{tx("Б/у","Ishlatilgan")}</option></select></label><label>{tx("Сортировка","Saralash")} <select value={sortBy} onChange={e=>setSortBy(e.target.value)}><option value="newest">{tx("Сначала новые","Avval yangilari")}</option><option value="price_asc">{tx("Сначала дешевле","Avval arzonlari")}</option><option value="price_desc">{tx("Сначала дороже","Avval qimmatlari")}</option><option value="name">{tx("По названию","Nomi boʻyicha")}</option></select></label></div>
