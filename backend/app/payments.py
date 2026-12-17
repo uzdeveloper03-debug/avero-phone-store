@@ -59,7 +59,6 @@ def create_checkout(amount: int, order_id: int) -> dict:
                 "amount": amount,
                 "note": f"AVERO order #{order_id}",
                 "callback_url": settings.public_api_url.rstrip("/") + "/api/payments/tolovgo/callback",
-                **({"return_url": settings.webapp_url} if settings.webapp_url else {}),
             },
             timeout=20,
         )
