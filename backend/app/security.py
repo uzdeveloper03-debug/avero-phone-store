@@ -44,10 +44,15 @@ def require_telegram_user(x_telegram_init_data: str = Header(default="")) -> dic
 def require_admin(
     x_telegram_init_data: str = Header(default=""),
     x_admin_api_token: str = Header(default=""),
+    x_bot_api_token: str = Header(default=""),
 ) -> dict:
     settings = get_settings()
     if settings.app_env != "production":
         return {"id": 0, "is_dev": True}
+    # Server-to-server bot authentication uses the existing Telegram bot token.
+    # This avoids fragile cross-service secret references in Railway.
+    if settings.bot_token and hmac.compare_digest(x_bot_api_token, settings.bot_token):
+        return {"id": -1, "via": "bot"}
     if settings.admin_api_token and hmac.compare_digest(x_admin_api_token, settings.admin_api_token):
         return {"id": -1, "via": "bot"}
     user = validate_telegram_init_data(x_telegram_init_data)
