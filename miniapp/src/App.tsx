@@ -171,7 +171,7 @@ export default function App() {
         }
         for (const [side, file] of [["front", passportFront], ["back", passportBack]] as const) {
           const form = new FormData(); form.append("file", file);
-          await api(\`/api/installment-applications/\${applicationId}/documents/\${side}\`, { method: "POST", body: form });
+          await api(`/api/installment-applications/${applicationId}/documents/${side}`, { method: "POST", body: form });
         }
         setPendingApplicationId(null); setPassportFront(null); setPassportBack(null); setPassportConsent(false);
         setNotice("Заявка и обе стороны паспорта отправлены. Документы доступны только администратору и удаляются после решения.");
@@ -203,7 +203,7 @@ export default function App() {
     try {
       const headers = new Headers();
       if (initData) headers.set("X-Telegram-Init-Data", initData);
-      const response = await fetch(\`\${API}/api/admin/installment-applications/\${id}/documents/\${side}\`, { headers });
+      const response = await fetch(`${API}/api/admin/installment-applications/${id}/documents/${side}`, { headers });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
         throw new Error(error.detail || "Не удалось скачать документ");
@@ -212,7 +212,7 @@ export default function App() {
       const type = response.headers.get("Content-Type") || "";
       const extension = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a"); link.href = url; link.download = \`AVERO-passport-\${id}-\${side}.\${extension}\`;
+      const link = document.createElement("a"); link.href = url; link.download = `AVERO-passport-${id}-${side}.${extension}`;
       document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось скачать документ"); }
   }
@@ -351,7 +351,7 @@ export default function App() {
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
-      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Скачать паспорт · лицевая</button> : <span>Лицевая сторона не загружена</span>}{a.passport_back_uploaded ? <button onClick={() => downloadPassport(a.id,"back")}>Скачать паспорт · оборотная</button> : <span>Оборотная сторона не загружена</span>}</div>{a.status === "pending" ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
+      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Скачать паспорт · лицевая</button> : <span>Лицевая сторона не загружена</span>}{a.passport_back_uploaded ? <button onClick={() => downloadPassport(a.id,"back")}>Скачать паспорт · оборотная</button> : <span>Оборотная сторона не загружена</span>}</div>{a.status === "pending" && !(a.passport_front_uploaded && a.passport_back_uploaded) ? <p className="document-waiting">Для решения нужны обе стороны паспорта.</p> : null}{a.status === "pending" && a.passport_front_uploaded && a.passport_back_uploaded ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
     </section>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
