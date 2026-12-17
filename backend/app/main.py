@@ -48,6 +48,35 @@ def dev_schema():
         Base.metadata.create_all(bind=engine)
 
 
+@app.on_event("startup")
+def ensure_iphone_17_pro_max_colors():
+    """Backfill the three official color variants for the existing iPhone 17 Pro Max."""
+    from app.db import SessionLocal
+    with SessionLocal() as db:
+        products = db.scalars(select(Product).where(
+            Product.brand.ilike("apple"),
+            Product.model.ilike("%iphone 17 pro max%"),
+        )).all()
+        for product in products:
+            black_variants = [v for v in product.variants if v.color.strip().lower() == "black"]
+            existing = {
+                (v.color.strip().lower(), v.storage_gb, v.ram_gb)
+                for v in product.variants
+            }
+            for base in black_variants:
+                for color in ("Deep Blue", "Silver", "Cosmic Orange"):
+                    key = (color.lower(), base.storage_gb, base.ram_gb)
+                    if key not in existing:
+                        product.variants.append(ProductVariant(
+                            color=color,
+                            storage_gb=base.storage_gb,
+                            ram_gb=base.ram_gb,
+                            price_uzs=base.price_uzs,
+                        ))
+                        existing.add(key)
+        db.commit()
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "avero-api"}
