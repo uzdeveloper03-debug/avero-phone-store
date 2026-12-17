@@ -47,8 +47,12 @@ def create_checkout(amount: int, order_id: int) -> dict:
         response = httpx.post(
             f"{TOLOVGO_API}/create",
             headers={"X-Api-Key": settings.tolovgo_api_key},
-            data={"amount": amount, "note": f"AVERO order #{order_id}",
-                  "callback_url": settings.public_api_url.rstrip("/") + "/api/payments/tolovgo/callback"},
+            data={
+                "amount": amount,
+                "note": f"AVERO order #{order_id}",
+                "callback_url": settings.public_api_url.rstrip("/") + "/api/payments/tolovgo/callback",
+                **({"return_url": settings.webapp_url} if settings.webapp_url else {}),
+            },
             timeout=20,
         )
         response.raise_for_status()
