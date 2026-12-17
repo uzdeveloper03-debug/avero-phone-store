@@ -270,15 +270,15 @@ def notify_installment_admins(application_id: int, customer: Customer, product: 
     ) or customer.name or "Без имени"
     identity = f"@{username}" if username else display_name
     caption = (
-        "🆕 Новая заявка AVERO на рассрочку\\n"
-        f"Заявка: #{application_id}\\n"
-        f"Пользователь: {identity}\\n"
-        f"Telegram ID: {customer.telegram_id or telegram_user.get('id', '—')}\\n"
-        f"Модель: {product.brand + ' ' + product.model if product else '—'}\\n"
+        "🆕 Новая заявка AVERO на рассрочку\n"
+        f"Заявка: #{application_id}\n"
+        f"Пользователь: {identity}\n"
+        f"Telegram ID: {customer.telegram_id or telegram_user.get('id', '—')}\n"
+        f"Модель: {product.brand + ' ' + product.model if product else '—'}\n"
         f"Вариант: {variant.color}, {variant.storage_gb} GB / RAM {variant.ram_gb} GB"
         if variant and product else
-        "🆕 Новая заявка AVERO на рассрочку\\n"
-        f"Заявка: #{application_id}\\nПользователь: {identity}\\n"
+        "🆕 Новая заявка AVERO на рассрочку\n"
+        f"Заявка: #{application_id}\nПользователь: {identity}\n"
         f"Telegram ID: {customer.telegram_id or telegram_user.get('id', '—')}"
     )
     extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(mime_type, "jpg")
