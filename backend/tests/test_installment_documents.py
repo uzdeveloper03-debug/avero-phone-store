@@ -97,3 +97,40 @@ def test_installment_decision_notification_uses_customer_chat(monkeypatch):
 
     assert notify_installment_customer(123456789, "rejected", None) is True
     assert "отказ" in calls[1]["json"]["text"].lower()
+
+
+def test_new_installment_application_notifies_each_admin_with_passport(monkeypatch):
+    from app.main import notify_installment_admins
+    from app.models import Customer, Product, ProductVariant
+
+    monkeypatch.setattr(settings, "bot_token", "test-bot-token")
+    monkeypatch.setattr(settings, "admin_telegram_ids", "111,222")
+    calls = []
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"ok": True}
+
+    def fake_post(url, data, files, timeout):
+        calls.append({"url": url, "data": data, "files": files, "timeout": timeout})
+        return FakeResponse()
+
+    monkeypatch.setattr("app.main.httpx.post", fake_post)
+    customer = Customer(name="Test User", phone="+998901234567", address="Tashkent", telegram_id=987654321)
+    product = Product(brand="Apple", model="iPhone Test")
+    variant = ProductVariant(color="Black", storage_gb=256, ram_gb=8, price_uzs=1000000)
+    sent = notify_installment_admins(
+        42, customer, product, variant,
+        {"id": 987654321, "username": "test_user", "first_name": "Test"},
+        b"passport-image-bytes", "image/jpeg",
+    )
+    assert sent is True
+    assert len(calls) == 2
+    assert all(call["url"].endswith("/sendPhoto") for call in calls)
+    assert {call["data"]["chat_id"] for call in calls} == {"111", "222"}
+    assert all("@test_user" in call["data"]["caption"] for call in calls)
+    assert all("987654321" in call["data"]["caption"] for call in calls)
+    assert all(call["files"]["photo"][1] == b"passport-image-bytes" for call in calls)
