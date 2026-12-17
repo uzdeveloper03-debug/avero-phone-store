@@ -265,8 +265,8 @@ async def upload_installment_document(
     db: Session = Depends(get_db),
     telegram_user: dict = Depends(require_telegram_user),
 ):
-    if side not in {"front", "back"}:
-        raise HTTPException(404, "Document side not found")
+    if side != "front":
+        raise HTTPException(404, "Only the passport photo side is accepted")
     application = db.get(InstallmentApplication, application_id)
     customer = db.get(Customer, application.customer_id) if application else None
     if customer is None or customer.telegram_id != int(telegram_user["id"]):
@@ -335,8 +335,8 @@ def decision(application_id: int, payload: ApplicationDecision, db: Session = De
     document_sides = set(db.scalars(select(InstallmentDocument.side).where(
         InstallmentDocument.application_id == application_id
     )).all())
-    if document_sides != {"front", "back"}:
-        raise HTTPException(409, "Both passport sides must be uploaded before a decision")
+    if document_sides != {"front"}:
+        raise HTTPException(409, "The front side of the passport must be uploaded before a decision")
     try:
         application = decide_application(
             db, application_id, payload.status, payload.down_payment_uzs, payload.admin_note
