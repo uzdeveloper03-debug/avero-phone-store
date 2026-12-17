@@ -197,3 +197,7 @@
 .photo-upload-label{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px dashed #555b78;border-radius:12px;background:#141a29;color:#c9cce0;font-size:11px}
 .photo-upload-label input{width:100%;color:#dce1ef;font-size:11px}
 .photo-upload-label small{color:#a9a4ff;font-size:10px;overflow-wrap:anywhere}
+
+
+/* Compact admin product editor */
+.simple-product-fields{display:grid;gap:10px}.simple-product-fields textarea{min-height:88px}.simple-variant-title{font-size:12px;font-weight:700;color:#aaaec7;padding-top:4px}.simple-variant-fields{display:grid;gap:9px;padding:12px;border:1px solid #292f45;border-radius:13px;background:#111827}.admin-hint{font-size:10px;color:#9298b2}
