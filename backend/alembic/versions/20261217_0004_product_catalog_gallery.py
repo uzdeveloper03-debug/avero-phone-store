@@ -97,7 +97,13 @@ CATALOG = [
         "brand": "Apple", "model": "iPhone 15",
         "description": "6.1″ Super Retina XDR OLED с Dynamic Island, A16 Bionic, камера 48 МП, USB-C, IP68.",
         "image": "https://opis-cdn.tinkoffjournal.ru/mercury/faq-iphone-15-05.0wnzriydruqj..jpg",
-        "gallery": ["https://opis-cdn.tinkoffjournal.ru/mercury/faq-iphone-15-05.0wnzriydruqj..jpg"],
+        "gallery": [
+            "https://www.technodom.kz/_next/image?q=85&url=https%3A%2F%2Fapi.technodom.kz%2Ff3%2Fapi%2Fv1%2Fimages%2F800%2F800%2Fsmartfon_apple_iphone_15_128gb_black_mtp03_274372_3.jpg&w=3840",
+            "https://www.technodom.kz/_next/image?q=85&url=https%3A%2F%2Fapi.technodom.kz%2Ff3%2Fapi%2Fv1%2Fimages%2F800%2F800%2Fsmartfon_apple_iphone_15_128gb_blue_mtp43_274375_3.jpg&w=3840",
+            "https://www.cloud-storefiles.com/static/35313_1695803878599yo4c4zu.png",
+            "https://cdn-shopkit.com/usercontent/icare-market/media/images/ccd3fbc-233042-iphone15_y1_2__2.jpg",
+            "https://www.cloud-storefiles.com/static/35314_1695804190npebj0vkfk.png",
+        ],
         "variants": [
             ("Black",128,6,8450000),("Blue",128,6,8480000),("Green",128,6,8480000),("Yellow",128,6,8480000),("Pink",128,6,8480000),
             ("Black",256,6,9450000),("Blue",256,6,9480000),("Green",256,6,9480000),("Yellow",256,6,9480000),("Pink",256,6,9480000),
