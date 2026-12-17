@@ -1,6 +1,7 @@
+from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from app.models import Customer,InstallmentApplication,Order,Product,ProductVariant
+from app.models import Customer, InstallmentApplication, Order, Product, ProductVariant, TelegramUser
 
 
 def list_products(db: Session, include_inactive: bool = False):
@@ -22,11 +23,36 @@ def create_product(db: Session, payload):
     return product
 
 
+def upsert_telegram_user(db: Session, user: dict):
+    telegram_id = int(user["id"])
+    record = db.get(TelegramUser, telegram_id)
+    now = datetime.now(timezone.utc)
+    if record is None:
+        record = TelegramUser(
+            telegram_id=telegram_id,
+            username=user.get("username"),
+            first_name=user.get("first_name"),
+            last_name=user.get("last_name"),
+            language_code=user.get("language_code"),
+            first_seen_at=now,
+            last_seen_at=now,
+        )
+        db.add(record)
+    else:
+        record.username = user.get("username")
+        record.first_name = user.get("first_name")
+        record.last_name = user.get("last_name")
+        record.language_code = user.get("language_code")
+        record.last_seen_at = now
+    db.commit()
+    return record
+
+
 def customer_for(db, name, phone, address, telegram_id=None):
     customer = None
     if telegram_id is not None:
         customer = db.scalar(select(Customer).where(Customer.telegram_id == telegram_id))
-    if customer is None:
+    else:
         customer = db.scalar(select(Customer).where(Customer.phone == phone))
     if customer is None:
         customer = Customer(name=name, phone=phone, address=address, telegram_id=telegram_id)
