@@ -705,6 +705,26 @@ SPECS = json.loads(r'''{
     "connectivity": "5G · Wi‑Fi 6 · Bluetooth · NFC · USB‑C",
     "sim": "Dual SIM (региональная версия)",
     "extras": "Стереодинамики"
+  },
+  "Xiaomi|Redmi Note 17 Pro Max 5G": {
+    "chipset": "Qualcomm Snapdragon 6 Gen 5",
+    "cpu": "8 ядер · 4× Cortex-A78 до 2,6 ГГц + 4× Cortex-A55 до 2,0 ГГц",
+    "gpu": "Adreno",
+    "os": "Xiaomi HyperOS 3 · Android 16",
+    "display": "6,83″ · 2772×1280",
+    "display_tech": "AMOLED · HDR10+ · Dolby Vision",
+    "refresh_rate": "120 Гц",
+    "rear_camera": "50 Мп основная OIS f/1.5 + 8 Мп сверхширокоугольная",
+    "front_camera": "32 Мп f/2.2",
+    "video": "4K до 30 к/с · Full HD до 60 к/с",
+    "battery_mah": "10000",
+    "charging": "100 Вт HyperCharge",
+    "wireless_charging": "Не заявлена",
+    "protection": "IP66 / IP68 / IP69 / IP69K",
+    "weight_g": "229,5",
+    "connectivity": "5G · Wi‑Fi 5 · Bluetooth 6.0 · USB‑C · NFC (региональная версия)",
+    "sim": "Dual SIM: nano‑SIM + nano‑SIM / nano‑SIM + eSIM / eSIM + eSIM",
+    "extras": "Corning Gorilla Glass Victus 2 · стереодинамики · Dolby Atmos"
   }
 }''')
 
