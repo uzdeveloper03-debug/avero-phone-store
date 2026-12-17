@@ -3,7 +3,7 @@ import hmac
 
 import pytest
 
-from app.payments import amount_to_uzs, verify_tolovgo_signature
+from app.payments import amount_to_uzs, verify_tolovgo_event, verify_tolovgo_signature
 
 
 def test_amount_to_uzs_accepts_whole_sums():
@@ -36,3 +36,14 @@ def test_tolovgo_signature_rejects_tampering_and_replay():
                                         now=int(timestamp))
     assert not verify_tolovgo_signature(query, timestamp, digest, secret,
                                         now=int(timestamp) + 301)
+
+
+@pytest.mark.parametrize(("event", "status", "expected"), [
+    ("order.paid", "paid", True),
+    ("order.expired", "expired", True),
+    ("order.cancelled", "cancelled", True),
+    ("order.paid", "cancelled", False),
+    ("", "paid", False),
+])
+def test_tolovgo_event_matches_callback_status(event, status, expected):
+    assert verify_tolovgo_event(event, status) is expected

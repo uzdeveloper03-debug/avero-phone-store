@@ -13,7 +13,7 @@ from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
 from app.models import Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductVariant, TelegramUser
-from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_signature
+from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_event, verify_tolovgo_signature
 from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, TelegramUserIn
 from app.security import require_admin, require_telegram_user
 from app.services import create_application, create_order, create_product, decide_application, list_products, upsert_telegram_user
@@ -211,9 +211,12 @@ def order_payment_status(
 @app.get("/api/payments/tolovgo/callback")
 def tolovgo_callback(
     request: Request, status: str, order_id: str, amount: int, note: str = "",
+    x_rox_event: str = Header(default=""),
     x_rox_timestamp: str = Header(default=""), x_rox_signature: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
+    if not verify_tolovgo_event(x_rox_event, status):
+        raise HTTPException(401, "Invalid TolovGo callback event")
     if not verify_tolovgo_signature(request.url.query, x_rox_timestamp, x_rox_signature,
                                     settings.tolovgo_webhook_secret):
         raise HTTPException(401, "Invalid TolovGo callback signature")

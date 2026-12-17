@@ -83,3 +83,8 @@ def fetch_tolovgo_status(provider_order_id: str) -> dict:
         return response.json()
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(502, "Could not verify payment with TolovGo") from exc
+
+
+def verify_tolovgo_event(event: str, status: str) -> bool:
+    """Ensure the signed event name matches the status in the callback query."""
+    return bool(event) and event == f"order.{status}"
