@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.db import Base, engine, get_db
 from app.models import BotAsset, BotSetting, Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_event, verify_tolovgo_signature
-from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn
+from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn, LanguagePreferenceIn
 from app.security import require_admin, require_telegram_user
 from app.services import create_application, create_order, create_product, decide_application, list_products, upsert_telegram_user
 
@@ -520,6 +520,16 @@ def me(db: Session = Depends(get_db), telegram_user: dict = Depends(require_tele
         "language_code": record.language_code,
         "preferred_language": record.preferred_language,
     }
+
+
+@app.patch("/api/me/language")
+def update_my_language(
+    payload: LanguagePreferenceIn,
+    db: Session = Depends(get_db),
+    telegram_user: dict = Depends(require_telegram_user),
+):
+    record = upsert_telegram_user(db, {**telegram_user, "preferred_language": payload.preferred_language})
+    return {"preferred_language": record.preferred_language}
 
 
 @app.get("/api/internal/telegram-users/{telegram_id}")
