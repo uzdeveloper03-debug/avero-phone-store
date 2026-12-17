@@ -45,22 +45,62 @@ async def main() -> None:
             response.raise_for_status()
             return response.json()
 
-    @dp.message(CommandStart())
-    async def start(message: Message) -> None:
-        if message.from_user is not None:
-            try:
-                await api_request(
-                    "POST", "/api/internal/telegram-users",
-                    json={
-                        "id": message.from_user.id,
-                        "username": message.from_user.username,
-                        "first_name": message.from_user.first_name,
-                        "last_name": message.from_user.last_name,
-                        "language_code": message.from_user.language_code,
-                    },
-                )
-            except (httpx.HTTPError, RuntimeError, ValueError) as exc:
-                print(f"Telegram user registration failed: {type(exc).__name__}")
+    CHANNEL_ID = -1005801241145
+    CHANNEL_URL = "https://t.me/averophone"
+
+    async def get_user_language(telegram_id: int) -> str | None:
+        try:
+            profile = await api_request("GET", f"/api/internal/telegram-users/{telegram_id}")
+            value = profile.get("preferred_language")
+            return value if value in {"ru", "uz"} else None
+        except (httpx.HTTPError, RuntimeError, ValueError):
+            return None
+
+    async def save_user_language(user, language: str) -> None:
+        await api_request(
+            "POST", "/api/internal/telegram-users",
+            json={
+                "id": user.id,
+                "username": user.username,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "language_code": user.language_code,
+                "preferred_language": language,
+            },
+        )
+
+    async def is_channel_member(telegram_id: int) -> bool:
+        try:
+            member = await bot.get_chat_member(CHANNEL_ID, telegram_id)
+            return member.status in {"member", "administrator", "creator"}
+        except Exception as exc:
+            print(f"Channel membership check failed: {type(exc).__name__}")
+            return False
+
+    async def send_language_prompt(message: Message) -> None:
+        await message.answer(
+            "Выберите язык / Tilni tanlang:",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🇷🇺 Русский", callback_data="choose_lang_ru")],
+                [InlineKeyboardButton(text="🇺🇿 O‘zbekcha", callback_data="choose_lang_uz")],
+            ]),
+        )
+
+    async def send_subscription_prompt(message: Message, language: str) -> None:
+        if language == "uz":
+            text = "AVERO’dan foydalanish uchun avval kanalimizga obuna bo‘ling."
+            join = "📢 Kanalga obuna bo‘lish"
+            check = "✅ Obunani tekshirish"
+        else:
+            text = "Чтобы пользоваться AVERO, сначала подпишитесь на наш канал."
+            join = "📢 Подписаться на канал"
+            check = "✅ Проверить подписку"
+        await message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=join, url=CHANNEL_URL)],
+            [InlineKeyboardButton(text=check, callback_data=f"check_subscription_{language}")],
+        ]))
+
+    async def send_main_menu(message: Message, language: str) -> None:
         sell_phone_url = ""
         current_support_url = support_url
         try:
@@ -71,54 +111,93 @@ async def main() -> None:
                 current_support_url = f"https://t.me/{username}"
         except (httpx.HTTPError, RuntimeError, ValueError) as exc:
             print(f"Bot menu settings unavailable: {type(exc).__name__}")
+        if language == "uz":
+            labels = ("Do‘kon", "Telefon sotish", "Hujjatlar", "Yordam")
+            fallback = "Xush kelibsiz! AVERO do‘konini ochish uchun quyidagi tugmani bosing."
+            banner_fallback = "Xush kelibsiz! AVERO xush kelibsiz banneri hali yuklanmagan."
+        else:
+            labels = ("Магазин", "Продать телефон", "Документация", "Поддержка")
+            fallback = "Добро пожаловать! Нажмите кнопку ниже, чтобы открыть магазин AVERO."
+            banner_fallback = "Приветственный баннер пока не загружен."
         buttons = []
         if web_app_url.startswith("https://"):
-            buttons.append([InlineKeyboardButton(text="Магазин", web_app=WebAppInfo(url=web_app_url))])
+            buttons.append([InlineKeyboardButton(text=labels[0], web_app=WebAppInfo(url=web_app_url))])
         parsed_sell_url = urlsplit(sell_phone_url)
-        valid_sell_url = (
-            parsed_sell_url.scheme in {"https", "http"}
-            and bool(parsed_sell_url.hostname)
-            and "." in parsed_sell_url.hostname
-            and not any(ch.isspace() for ch in sell_phone_url)
-        )
+        valid_sell_url = parsed_sell_url.scheme in {"https", "http"} and bool(parsed_sell_url.hostname) and "." in parsed_sell_url.hostname and not any(ch.isspace() for ch in sell_phone_url)
         if valid_sell_url:
-            buttons.append([InlineKeyboardButton(text="Продать телефон", url=sell_phone_url)])
+            buttons.append([InlineKeyboardButton(text=labels[1], url=sell_phone_url)])
         else:
-            if sell_phone_url:
-                print("Invalid seller URL in bot settings; using safe fallback button")
-            buttons.append([InlineKeyboardButton(text="Продать телефон", callback_data="sell_phone_not_configured")])
-        buttons.append([InlineKeyboardButton(text="Документация", callback_data="show_documentation")])
+            buttons.append([InlineKeyboardButton(text=labels[1], callback_data="sell_phone_not_configured")])
+        buttons.append([InlineKeyboardButton(text=labels[2], callback_data="show_documentation")])
         parsed_support_url = urlsplit(current_support_url)
-        valid_support_url = (
-            parsed_support_url.scheme == "https"
-            and parsed_support_url.netloc == "t.me"
-            and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", parsed_support_url.path.strip("/")))
-        )
+        valid_support_url = parsed_support_url.scheme == "https" and parsed_support_url.netloc == "t.me" and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", parsed_support_url.path.strip("/")))
         if valid_support_url:
-            buttons.append([InlineKeyboardButton(text="Поддержка", url=current_support_url)])
+            buttons.append([InlineKeyboardButton(text=labels[3], url=current_support_url)])
         else:
-            buttons.append([InlineKeyboardButton(text="Поддержка", callback_data="support_not_configured")])
+            buttons.append([InlineKeyboardButton(text=labels[3], callback_data="support_not_configured")])
         markup = InlineKeyboardMarkup(inline_keyboard=buttons)
         try:
             if not api_url:
-                raise RuntimeError("Banner API URL is not configured")
+                raise RuntimeError("API URL unavailable")
             async with httpx.AsyncClient(timeout=25) as client:
-                response = await client.get(
-                    f"{api_url}/api/internal/start-banner",
-                    headers={"X-Bot-Api-Token": internal_api_token},
-                )
+                response = await client.get(f"{api_url}/api/internal/start-banner", headers={"X-Bot-Api-Token": internal_api_token})
                 response.raise_for_status()
-            await message.answer_photo(
-                photo=BufferedInputFile(response.content, filename="avero-start-banner"),
-                reply_markup=markup,
-            )
+            await message.answer_photo(photo=BufferedInputFile(response.content, filename="avero-start-banner"), caption=fallback, reply_markup=markup)
         except (httpx.HTTPError, RuntimeError) as exc:
             print(f"Start banner delivery failed: {type(exc).__name__}")
-            await message.answer(
-                "Приветственный баннер пока не загружен. Администратор может отправить его с подписью /setbanner.",
-                reply_markup=markup,
-            )
+            await message.answer(f"{fallback}\n{banner_fallback}", reply_markup=markup)
 
+    @dp.message(CommandStart())
+    async def start(message: Message) -> None:
+        if message.from_user is None:
+            return
+        try:
+            await api_request(
+                "POST", "/api/internal/telegram-users",
+                json={
+                    "id": message.from_user.id,
+                    "username": message.from_user.username,
+                    "first_name": message.from_user.first_name,
+                    "last_name": message.from_user.last_name,
+                    "language_code": message.from_user.language_code,
+                },
+            )
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+            print(f"Telegram user registration failed: {type(exc).__name__}")
+        language = await get_user_language(message.from_user.id)
+        if language is None:
+            await send_language_prompt(message)
+            return
+        if not await is_channel_member(message.from_user.id):
+            await send_subscription_prompt(message, language)
+            return
+        await send_main_menu(message, language)
+
+    @dp.callback_query(F.data.in_({"choose_lang_ru", "choose_lang_uz"}))
+    async def choose_language(callback: CallbackQuery) -> None:
+        language = "ru" if callback.data.endswith("_ru") else "uz"
+        try:
+            await save_user_language(callback.from_user, language)
+            await callback.answer("Язык сохранён" if language == "ru" else "Til saqlandi")
+            if not await is_channel_member(callback.from_user.id):
+                if callback.message:
+                    await send_subscription_prompt(callback.message, language)
+                return
+            if callback.message:
+                await send_main_menu(callback.message, language)
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+            await callback.answer("Не удалось сохранить язык. Попробуйте ещё раз." if language == "ru" else "Tilni saqlab bo‘lmadi. Qayta urinib ko‘ring.", show_alert=True)
+            print(f"Language preference save failed: {type(exc).__name__}")
+
+    @dp.callback_query(F.data.in_({"check_subscription_ru", "check_subscription_uz"}))
+    async def check_subscription(callback: CallbackQuery) -> None:
+        language = "ru" if callback.data.endswith("_ru") else "uz"
+        if not await is_channel_member(callback.from_user.id):
+            await callback.answer("Вы ещё не подписались на канал." if language == "ru" else "Siz hali kanalga obuna bo‘lmadingiz.", show_alert=True)
+            return
+        await callback.answer("Подписка подтверждена!" if language == "ru" else "Obuna tasdiqlandi!")
+        if callback.message:
+            await send_main_menu(callback.message, language)
 
     @dp.callback_query(F.data == "sell_phone_not_configured")
     async def sell_phone_not_configured(callback: CallbackQuery) -> None:
