@@ -329,6 +329,11 @@ def notify_installment_customer(telegram_id: int | None, status: str, down_payme
 @app.post("/api/admin/installment-applications/{application_id}/decision")
 def decision(application_id: int, payload: ApplicationDecision, db: Session = Depends(get_db),
              admin: dict = Depends(require_admin)):
+    document_sides = set(db.scalars(select(InstallmentDocument.side).where(
+        InstallmentDocument.application_id == application_id
+    )).all())
+    if document_sides != {"front", "back"}:
+        raise HTTPException(409, "Both passport sides must be uploaded before a decision")
     try:
         application = decide_application(
             db, application_id, payload.status, payload.down_payment_uzs, payload.admin_note
