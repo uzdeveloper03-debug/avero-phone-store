@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
-from app.models import Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
+from app.models import BotAsset, Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_event, verify_tolovgo_signature
 from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn
 from app.security import require_admin, require_telegram_user
@@ -49,6 +49,48 @@ def dev_schema():
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "avero-api"}
+
+
+@app.get("/api/internal/start-banner")
+def get_start_banner(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    asset = db.scalar(select(BotAsset).where(BotAsset.name == "start_banner"))
+    if asset is None:
+        raise HTTPException(404, "Start banner has not been uploaded yet")
+    return Response(
+        content=asset.data,
+        media_type=asset.mime_type,
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
+@app.post("/api/internal/start-banner")
+async def upload_start_banner(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    allowed = {"image/jpeg", "image/png", "image/webp"}
+    if file.content_type not in allowed:
+        raise HTTPException(415, "Загрузите JPG, PNG или WEBP")
+    data = await file.read(8 * 1024 * 1024 + 1)
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(413, "Максимальный размер баннера — 8 МБ")
+    valid = {
+        "image/jpeg": data[:3] == bytes([0xFF, 0xD8, 0xFF]),
+        "image/png": data[:8] == bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+        "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+    }
+    if not valid.get(file.content_type, False):
+        raise HTTPException(415, "Файл не соответствует формату изображения")
+    asset = db.scalar(select(BotAsset).where(BotAsset.name == "start_banner"))
+    if asset is None:
+        asset = BotAsset(name="start_banner", mime_type=file.content_type, data=data)
+        db.add(asset)
+    else:
+        asset.mime_type = file.content_type
+        asset.data = data
+    db.commit()
+    return {"saved": True, "name": asset.name, "size_bytes": len(data)}
 
 
 @app.get("/api/me")
