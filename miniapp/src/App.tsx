@@ -472,7 +472,7 @@ export default function App() {
     </section>}
 
     {tab === "orders" && <section className="page-section">
-      <div className="page-heading"><small>ЛИЧНЫЙ КАБИНЕТ</small><h1>{ui.ordersTitle}</h1><p>{ui.ordersDesc}</p></div>
+      <div className="page-heading"><small>ЛИЧНЫЙ КАБИНЕТ</small><h1>{ui.ordersTitle}</h1><p>{ui.ordersDesc}</p></div><a className="support-link" href={`https://t.me/${botSettings.support_username || "avero_support"}`} target="_blank" rel="noreferrer">Написать в поддержку</a>
       {apiError && <div className="inline-error">{apiError}</div>}
       {ordersLoading ? <div className="empty-state"><RefreshCw className="spin" />Загружаем заказы…</div> :
         orders.length ? <div className="order-list">{orders.map(o => orderCard(o))}</div> :
@@ -603,7 +603,7 @@ export default function App() {
           <label className="bot-setting-label">Telegram username поддержки</label>
           <input type="text" placeholder="username без @" value={botSettings.support_username} onChange={e => setBotSettings({...botSettings, support_username:e.target.value.replace(/^@/, "")})} />
           <small className="admin-hint">Например: avero_support. Бот сформирует ссылку https://t.me/avero_support.</small>
-          <button className="choose" disabled={settingsSaving}>{settingsSaving ? "Сохраняем…" : "Сохранить настройки кнопок"}</button>
+          <div className="broadcast-divider"/><div className="admin-block-title"><h3>Главная страница магазина</h3></div><label className="bot-setting-label">Заголовок баннера</label><input maxLength={70} value={botSettings.hero_title} onChange={e=>setBotSettings({...botSettings,hero_title:e.target.value})}/><label className="bot-setting-label">Подзаголовок</label><input maxLength={120} value={botSettings.hero_subtitle} onChange={e=>setBotSettings({...botSettings,hero_subtitle:e.target.value})}/><label className="bot-setting-label">Объявление над каталогом</label><textarea rows={3} maxLength={180} value={botSettings.announcement_text} onChange={e=>setBotSettings({...botSettings,announcement_text:e.target.value})}/><button className="choose" disabled={settingsSaving}>{settingsSaving ? "Сохраняем…" : "Сохранить настройки магазина"}</button>
         </form>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div><div className="admin-order-filters"><input value={adminOrderSearch} onChange={e=>setAdminOrderSearch(e.target.value)} placeholder="Поиск по номеру, клиенту или телефону"/><select value={adminOrderFilter} onChange={e=>setAdminOrderFilter(e.target.value)}><option value="all">Все статусы</option><option value="unpaid">Не оплачены</option><option value="assembling">Собираются</option><option value="courier">У курьера</option><option value="delivered">Доставлены</option><option value="cancelled">Отменены</option></select></div>{adminOrders.length ? <div className="order-list">{adminOrders.filter(o=>(("#"+o.id+" "+o.customer+" "+o.phone+" "+o.model).toLowerCase().includes(adminOrderSearch.toLowerCase())) && (adminOrderFilter==="all" || (adminOrderFilter==="unpaid" ? o.payment_status!=="paid" : o.status===adminOrderFilter))).map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
