@@ -10,7 +10,7 @@ import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401
@@ -48,6 +48,13 @@ def passport_cipher() -> AESGCM:
 def dev_schema():
     if settings.app_env == "development":
         Base.metadata.create_all(bind=engine)
+
+
+@app.on_event("startup")
+def ensure_preferred_language_column():
+    # Safe additive migration for existing production PostgreSQL databases.
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE telegram_users ADD COLUMN IF NOT EXISTS preferred_language VARCHAR(2)"))
 
 
 @app.on_event("startup")
@@ -506,7 +513,18 @@ def me(db: Session = Depends(get_db), telegram_user: dict = Depends(require_tele
         "first_name": record.first_name,
         "last_name": record.last_name,
         "language_code": record.language_code,
+        "preferred_language": record.preferred_language,
     }
+
+
+@app.get("/api/internal/telegram-users/{telegram_id}")
+def get_internal_telegram_user(
+    telegram_id: int,
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    record = db.get(TelegramUser, telegram_id)
+    return {"telegram_id": telegram_id, "preferred_language": record.preferred_language if record else None}
 
 
 @app.post("/api/internal/telegram-users")
