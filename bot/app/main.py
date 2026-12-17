@@ -1,5 +1,7 @@
 import asyncio
 import os
+import re
+from urllib.parse import urlsplit
 
 import httpx
 from aiogram import Bot, Dispatcher, F
@@ -72,12 +74,27 @@ async def main() -> None:
         buttons = []
         if web_app_url.startswith("https://"):
             buttons.append([InlineKeyboardButton(text="Магазин", web_app=WebAppInfo(url=web_app_url))])
-        if sell_phone_url.startswith(("https://", "http://")):
+        parsed_sell_url = urlsplit(sell_phone_url)
+        valid_sell_url = (
+            parsed_sell_url.scheme in {"https", "http"}
+            and bool(parsed_sell_url.hostname)
+            and "." in parsed_sell_url.hostname
+            and not any(ch.isspace() for ch in sell_phone_url)
+        )
+        if valid_sell_url:
             buttons.append([InlineKeyboardButton(text="Продать телефон", url=sell_phone_url)])
         else:
+            if sell_phone_url:
+                print("Invalid seller URL in bot settings; using safe fallback button")
             buttons.append([InlineKeyboardButton(text="Продать телефон", callback_data="sell_phone_not_configured")])
         buttons.append([InlineKeyboardButton(text="Документация", callback_data="show_documentation")])
-        if current_support_url.startswith("https://t.me/"):
+        parsed_support_url = urlsplit(current_support_url)
+        valid_support_url = (
+            parsed_support_url.scheme == "https"
+            and parsed_support_url.netloc == "t.me"
+            and bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", parsed_support_url.path.strip("/")))
+        )
+        if valid_support_url:
             buttons.append([InlineKeyboardButton(text="Поддержка", url=current_support_url)])
         else:
             buttons.append([InlineKeyboardButton(text="Поддержка", callback_data="support_not_configured")])
