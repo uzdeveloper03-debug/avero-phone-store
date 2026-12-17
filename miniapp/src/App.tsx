@@ -1,32 +1,307 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Search, SlidersHorizontal, Smartphone, CreditCard, Package, Home, ChevronRight, Globe2, X } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Search, SlidersHorizontal, Smartphone, CreditCard, Package, Home, ChevronRight,
+  Globe2, X, ShieldCheck, Plus, RefreshCw, Check, Clock3, Truck, Ban, ClipboardList,
+  Box, Image as ImageIcon, ExternalLink
+} from "lucide-react";
 
 type Variant = { id: number; color: string; storage_gb: number; ram_gb: number; price_uzs: string };
-type Product = { id: number; brand: string; model: string; description: string; condition: string; image_url: string | null; variants: Variant[] };
-const API = import.meta.env.VITE_API_URL || "http://localhost:8000";
-const demo: Product[] = [
- {id:1,brand:"Apple",model:"iPhone 15 Pro",description:"Титановый корпус · Премиальная камера",condition:"new",image_url:null,variants:[{id:1,color:"Natural Titanium",storage_gb:256,ram_gb:8,price_uzs:"14500000"}]},
- {id:2,brand:"Samsung",model:"Galaxy S24 Ultra",description:"S Pen · AI камера",condition:"new",image_url:null,variants:[{id:2,color:"Titanium Gray",storage_gb:256,ram_gb:12,price_uzs:"13900000"}]},
- {id:3,brand:"Xiaomi",model:"14 Ultra",description:"Leica optics · флагманская производительность",condition:"new",image_url:null,variants:[{id:3,color:"Black",storage_gb:512,ram_gb:16,price_uzs:"11800000"}]}
-];
-const money = (v: string) => new Intl.NumberFormat("ru-RU").format(Number(v)) + " сум";
+type Product = {
+  id: number; brand: string; model: string; description: string; condition: string;
+  image_url: string | null; is_active?: boolean; variants: Variant[];
+};
+type StoreOrder = {
+  id: number; amount_uzs: string; status: string; payment_status: string;
+  brand: string; model: string; image_url: string | null; color: string;
+  storage_gb: number; ram_gb: number;
+};
+type AdminOrder = StoreOrder & { customer: string; phone: string; address: string; variant_id: number };
+type Application = {
+  id: number; customer: string; phone: string; address: string; variant_id: number;
+  term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
+};
+type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void };
+declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
+
+const API = import.meta.env.VITE_API_URL || "https://avero-phone-store-production.up.railway.app";
+const ADMIN_TELEGRAM_ID = 8439040735;
+const money = (value: string | number) => new Intl.NumberFormat("ru-RU").format(Number(value || 0)) + " сум";
+const statusText = (value: string) => ({
+  awaiting_payment: "Ожидает оплаты", pending: "Ожидает оплаты", paid: "Оплачен",
+  assembling: "Собирается", courier: "Передан курьеру", delivered: "Доставлен",
+  cancelled: "Отменён", approved: "Одобрена", rejected: "Отклонена"
+}[value] || value);
+const statusClass = (value: string) => ["paid", "delivered", "approved"].includes(value) ? "good" :
+  ["cancelled", "rejected"].includes(value) ? "bad" : "waiting";
 
 export default function App() {
- const [products,setProducts]=useState<Product[]>(demo),[query,setQuery]=useState(""),[tab,setTab]=useState("home"),[lang,setLang]=useState<"ru"|"uz">("ru"),[category,setCategory]=useState("Все");
- const [chosen,setChosen]=useState<Product|null>(null),[variantId,setVariantId]=useState<number>(0),[mode,setMode]=useState<"order"|"installment">("order");
- const [name,setName]=useState(""),[phone,setPhone]=useState(""),[address,setAddress]=useState(""),[busy,setBusy]=useState(false),[notice,setNotice]=useState("");
- useEffect(()=>{fetch(API+"/api/products").then(r=>r.ok?r.json():[]).then((d:Product[])=>{if(d.length)setProducts(d)}).catch(()=>{});},[]);
- const filtered=useMemo(()=>products.filter(p=>(category==="Все"||p.brand===category)&&(`${p.brand} ${p.model}`).toLowerCase().includes(query.toLowerCase())),[products,category,query]);
- const t=lang==="ru"?{home:"Главная",install:"Рассрочка",orders:"Заказы",hero:"Технологии ближе",sub:"Выбирай свой следующий смартфон",catalog:"Популярные модели",all:"Все",search:"Поиск смартфона",buy:"Выбрать",send:"Отправить заявку",name:"Ваше имя",phone:"Номер телефона",address:"Адрес доставки",order:"Покупка",plan:"Рассрочка 12 мес.",close:"Закрыть"}:{home:"Bosh sahifa",install:"Muddatli toʻlov",orders:"Buyurtmalar",hero:"Texnologiya yaqinroq",sub:"Keyingi smartfoningizni tanlang",catalog:"Ommabop modellar",all:"Barchasi",search:"Telefon qidirish",buy:"Tanlash",send:"Ariza yuborish",name:"Ismingiz",phone:"Telefon raqami",address:"Yetkazib berish manzili",order:"Xarid",plan:"12 oylik muddatli toʻlov",close:"Yopish"};
- const open=(p:Product,m:"order"|"installment")=>{setChosen(p);setVariantId(p.variants[0]?.id||0);setMode(m);setNotice("");};
- async function submit(e:FormEvent){e.preventDefault();if(!chosen||!variantId)return;setBusy(true);setNotice("");try{if(mode==="installment"){const response=await fetch(API+"/api/installment-applications",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({variant_id:variantId,name,phone,address})});const data=await response.json();if(!response.ok)throw new Error(data.detail||"Не удалось отправить заявку");setNotice("Заявка на рассрочку отправлена. Администратор рассмотрит её.");}else{const response=await fetch(API+"/api/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({variant_id:variantId,name,phone,address})});const order=await response.json();if(!response.ok)throw new Error(order.detail||"Не удалось создать заказ");const paymentResponse=await fetch(API+`/api/orders/${order.id}/tolovgo`,{method:"POST"});const payment=await paymentResponse.json();if(!paymentResponse.ok)throw new Error(payment.detail||"Не удалось создать платёж TolovGo");window.open(payment.pay_url,"_blank","noopener,noreferrer");setNotice("Заказ создан. Откройте страницу TolovGo и завершите оплату.");}}catch(err){setNotice(err instanceof Error?err.message:"Ошибка соединения с сервером");}finally{setBusy(false);}}
- return <div className="shell">
-  <header><div className="brand"><span className="logo">A</span><b>AVERO</b><button className="lang" onClick={()=>setLang(lang==="ru"?"uz":"ru")}><Globe2 size={15}/>{lang.toUpperCase()}</button></div><div className="search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/><SlidersHorizontal size={18}/></div></header>
-  <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{t.hero}<br/><span>в твоём стиле.</span></h1><p>{t.sub}</p><div className="orb orb1"/><div className="orb orb2"/><div className="hero-foot">НОВАЯ КОЛЛЕКЦИЯ <ChevronRight size={15}/></div></section>
-  <div className="categories">{[t.all,...Array.from(new Set(products.map(p=>p.brand)))].map(c=><button key={c} className={category===(c===t.all?"Все":c)?"active":""} onClick={()=>setCategory(c===t.all?"Все":c)}>{c}</button>)}</div>
-  <div className="section-title"><div><small>CURATED FOR YOU</small><h2>{t.catalog}</h2></div><span>{filtered.length} моделей</span></div>
-  <div className="products">{filtered.map(p=><article className="product" key={p.id}><div className="phone-art">{p.image_url?<img src={p.image_url} alt={p.model}/>:<Smartphone size={62}/>}<span>{p.brand}</span></div><div className="product-info"><small>{p.brand.toUpperCase()} · {p.condition==="used"?"Б/У":"НОВЫЙ"}</small><h3>{p.model}</h3><p>{p.description}</p><div className="spec">{p.variants[0]?.storage_gb} GB · RAM {p.variants[0]?.ram_gb} GB · {p.variants[0]?.color}</div><strong>{money(p.variants[0]?.price_uzs||"0")}</strong><button className="choose" onClick={()=>open(p,"order")}>{t.buy}<ChevronRight size={16}/></button><button className="install-link" onClick={()=>open(p,"installment")}>{t.install}</button></div></article>)}</div>
-  <nav><button className={tab==="home"?"selected":""} onClick={()=>setTab("home")}><Home/><span>{t.home}</span></button><button className={tab==="install"?"selected":""} onClick={()=>{setTab("install");const first=products[0];if(first)open(first,"installment");}}><CreditCard/><span>{t.install}</span></button><button className={tab==="orders"?"selected":""} onClick={()=>setTab("orders")}><Package/><span>{t.orders}</span></button></nav>
-  {chosen&&<div className="overlay" onClick={()=>setChosen(null)}><section className="checkout" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setChosen(null)}><X/></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="mode-switch"><button className={mode==="order"?"active":""} onClick={()=>setMode("order")}>{t.order}</button><button className={mode==="installment"?"active":""} onClick={()=>setMode("installment")}>{t.plan}</button></div><label>Вариант</label><select value={variantId} onChange={e=>setVariantId(Number(e.target.value))}>{chosen.variants.map(v=><option value={v.id} key={v.id}>{v.color} · {v.storage_gb} GB / {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select><form onSubmit={submit}><input required minLength={2} value={name} onChange={e=>setName(e.target.value)} placeholder={t.name}/><input required minLength={7} value={phone} onChange={e=>setPhone(e.target.value)} placeholder={t.phone}/><textarea required minLength={5} value={address} onChange={e=>setAddress(e.target.value)} placeholder={t.address}/><button className="choose" disabled={busy}>{busy?"Отправка…":t.send}</button></form>{notice&&<p className="notice">{notice}</p>}</section></div>}
- </div>;
+  const webApp = window.Telegram?.WebApp;
+  const initData = webApp?.initData || "";
+  const telegramId = webApp?.initDataUnsafe?.user?.id;
+  const isAdmin = telegramId === ADMIN_TELEGRAM_ID;
+
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [apiError, setApiError] = useState("");
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
+  const [adminSection, setAdminSection] = useState<"overview" | "products" | "orders" | "applications">("overview");
+  const [lang, setLang] = useState<"ru" | "uz">("ru");
+  const [category, setCategory] = useState("Все");
+  const [chosen, setChosen] = useState<Product | null>(null);
+  const [variantId, setVariantId] = useState(0);
+  const [mode, setMode] = useState<"order" | "installment">("order");
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [adminProducts, setAdminProducts] = useState<Product[]>([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminError, setAdminError] = useState("");
+  const [downPayments, setDownPayments] = useState<Record<number, string>>({});
+  const [productForm, setProductForm] = useState({
+    brand: "", model: "", description: "", condition: "new", image_url: "",
+    color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: ""
+  });
+  const [productSaving, setProductSaving] = useState(false);
+  const [adminNotice, setAdminNotice] = useState("");
+
+  const api = useCallback(async (path: string, options: RequestInit = {}) => {
+    const headers = new Headers(options.headers || {});
+    if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    if (initData) headers.set("X-Telegram-Init-Data", initData);
+    const response = await fetch(API + path, { ...options, headers });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || data.message || "Ошибка сервера");
+    return data;
+  }, [initData]);
+
+  const loadProducts = useCallback(async () => {
+    setProductsLoading(true);
+    setApiError("");
+    try {
+      const data = await api("/api/products");
+      setProducts(Array.isArray(data) ? data : []);
+    } catch (error) {
+      setApiError(error instanceof Error ? error.message : "Не удалось загрузить каталог");
+    } finally { setProductsLoading(false); }
+  }, [api]);
+
+  const loadOrders = useCallback(async () => {
+    setOrdersLoading(true);
+    try { setOrders(await api("/api/my/orders")); }
+    catch (error) { setApiError(error instanceof Error ? error.message : "Не удалось загрузить заказы"); }
+    finally { setOrdersLoading(false); }
+  }, [api]);
+
+  const loadAdmin = useCallback(async () => {
+    setAdminLoading(true);
+    setAdminError("");
+    try {
+      const [o, a, p] = await Promise.all([
+        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products")
+      ]);
+      setAdminOrders(o); setApplications(a); setAdminProducts(p);
+    } catch (error) {
+      setAdminError(error instanceof Error ? error.message : "Не удалось загрузить панель");
+    } finally { setAdminLoading(false); }
+  }, [api]);
+
+  useEffect(() => {
+    webApp?.ready?.(); webApp?.expand?.();
+    loadProducts();
+  }, [loadProducts, webApp]);
+
+  useEffect(() => {
+    if (tab === "orders") loadOrders();
+    if (tab === "admin" && isAdmin) loadAdmin();
+  }, [tab, isAdmin, loadOrders, loadAdmin]);
+
+  const filtered = useMemo(() => products.filter(p =>
+    (category === "Все" || p.brand === category) &&
+    (`${p.brand} ${p.model}`).toLowerCase().includes(query.toLowerCase())
+  ), [products, category, query]);
+
+  const t = lang === "ru"
+    ? { home: "Главная", install: "Рассрочка", orders: "Заказы", admin: "Админ", hero: "Технологии ближе", sub: "Выбирай свой следующий смартфон", catalog: "Популярные модели", all: "Все", search: "Поиск смартфона", buy: "Купить", apply: "В рассрочку", send: "Продолжить", name: "Ваше имя", phone: "Номер телефона", address: "Адрес доставки", order: "Покупка", plan: "Рассрочка 12 мес.", close: "Закрыть" }
+    : { home: "Bosh sahifa", install: "Muddatli toʻlov", orders: "Buyurtmalar", admin: "Admin", hero: "Texnologiya yaqinroq", sub: "Keyingi smartfoningizni tanlang", catalog: "Ommabop modellar", all: "Barchasi", search: "Telefon qidirish", buy: "Xarid qilish", apply: "Muddatli toʻlov", send: "Davom etish", name: "Ismingiz", phone: "Telefon raqami", address: "Yetkazib berish manzili", order: "Xarid", plan: "12 oylik toʻlov", close: "Yopish" };
+
+  const open = (product: Product, selectedMode: "order" | "installment") => {
+    setChosen(product); setVariantId(product.variants[0]?.id || 0); setMode(selectedMode); setNotice("");
+  };
+
+  async function submitCheckout(event: FormEvent) {
+    event.preventDefault();
+    if (!chosen || !variantId) return;
+    if (!initData) { setNotice("Откройте магазин через Telegram, чтобы оформить заказ."); return; }
+    setBusy(true); setNotice("");
+    try {
+      if (mode === "installment") {
+        await api("/api/installment-applications", { method: "POST", body: JSON.stringify({ variant_id: variantId, name, phone, address }) });
+        setNotice("Заявка отправлена. Мы свяжемся с вами после рассмотрения.");
+      } else {
+        const order = await api("/api/orders", { method: "POST", body: JSON.stringify({ variant_id: variantId, name, phone, address }) });
+        const payment = await api(`/api/orders/${order.id}/tolovgo`, { method: "POST" });
+        if (payment.pay_url) window.open(payment.pay_url, "_blank", "noopener,noreferrer");
+        setNotice("Заказ создан. Завершите оплату на странице TolovGo. Заказ появится в разделе «Заказы».");
+      }
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Не удалось отправить"); }
+    finally { setBusy(false); }
+  }
+
+  async function payOrder(orderId: number) {
+    try {
+      const payment = await api(`/api/orders/${orderId}/tolovgo`, { method: "POST" });
+      if (payment.pay_url) window.open(payment.pay_url, "_blank", "noopener,noreferrer");
+    } catch (error) { setApiError(error instanceof Error ? error.message : "Не удалось открыть оплату"); }
+  }
+
+  async function changeOrderStatus(orderId: number, status: string) {
+    try {
+      await api(`/api/admin/orders/${orderId}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+      setAdminNotice(`Заказ #${orderId}: статус обновлён`); await loadAdmin();
+    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось обновить заказ"); }
+  }
+
+  async function decideApplication(id: number, status: "approved" | "rejected") {
+    const amount = Number(downPayments[id] || 0);
+    if (status === "approved" && amount <= 0) { setAdminError("Укажи первоначальный взнос для одобрения."); return; }
+    try {
+      await api(`/api/admin/installment-applications/${id}/decision`, {
+        method: "POST", body: JSON.stringify({ status, down_payment_uzs: status === "approved" ? amount : null, admin_note: "" })
+      });
+      setAdminNotice(`Заявка #${id}: решение сохранено`); await loadAdmin();
+    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось сохранить решение"); }
+  }
+
+  async function saveProduct(event: FormEvent) {
+    event.preventDefault(); setProductSaving(true); setAdminError(""); setAdminNotice("");
+    try {
+      await api("/api/admin/products", { method: "POST", body: JSON.stringify({
+        brand: productForm.brand, model: productForm.model, description: productForm.description,
+        condition: productForm.condition, image_url: productForm.image_url || null,
+        variants: [{ color: productForm.color, storage_gb: Number(productForm.storage_gb), ram_gb: Number(productForm.ram_gb), price_uzs: Number(productForm.price_uzs) }]
+      }) });
+      setProductForm({ brand: "", model: "", description: "", condition: "new", image_url: "", color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" });
+      setAdminNotice("Товар добавлен в каталог."); await loadAdmin(); await loadProducts();
+    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось добавить товар"); }
+    finally { setProductSaving(false); }
+  }
+
+  async function toggleProduct(product: Product) {
+    try {
+      await api(`/api/admin/products/${product.id}/active`, { method: "PATCH", body: JSON.stringify({ is_active: !product.is_active }) });
+      await loadAdmin(); await loadProducts();
+    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось изменить товар"); }
+  }
+
+  const productCard = (product: Product, installment = false) => (
+    <article className="product" key={product.id}>
+      <div className="phone-art">{product.image_url ? <img src={product.image_url} alt={product.model} /> : <Smartphone size={62} />}<span>{product.brand}</span></div>
+      <div className="product-info">
+        <small>{product.brand.toUpperCase()} · {product.condition === "used" ? "Б/У" : "НОВЫЙ"}</small>
+        <h3>{product.model}</h3><p>{product.description}</p>
+        <div className="spec">{product.variants[0]?.storage_gb} GB · RAM {product.variants[0]?.ram_gb} GB · {product.variants[0]?.color}</div>
+        <strong>{money(product.variants[0]?.price_uzs || "0")}</strong>
+        <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? t.apply : t.buy}<ChevronRight size={16} /></button>
+        {!installment && <button className="install-link" onClick={() => open(product, "installment")}>{t.apply}</button>}
+      </div>
+    </article>
+  );
+
+  const orderCard = (order: StoreOrder, admin = false) => (
+    <article className="order-card" key={order.id}>
+      <div className="order-photo">{order.image_url ? <img src={order.image_url} alt={order.model} /> : <Smartphone size={42} />}</div>
+      <div className="order-main">
+        <div className="order-top"><span>ЗАКАЗ #{order.id}</span><span className={`status ${statusClass(order.payment_status)}`}>{order.payment_status === "paid" ? "Оплачен" : "Не оплачен"}</span></div>
+        <h3>{order.brand} {order.model}</h3>
+        <p>{order.color} · {order.storage_gb} GB · RAM {order.ram_gb} GB</p>
+        <strong>{money(order.amount_uzs)}</strong>
+        <div className="order-bottom"><span className={`status ${statusClass(order.status)}`}>{statusText(order.status)}</span>{!admin && order.payment_status !== "paid" && <button className="pay-button" onClick={() => payOrder(order.id)}>Оплатить <ExternalLink size={13} /></button>}</div>
+        {admin && <div className="admin-order-control"><label>Статус заказа</label><select value={order.status} onChange={e => changeOrderStatus(order.id, e.target.value)}><option value="awaiting_payment">Ожидает оплаты</option><option value="assembling">Собирается</option><option value="courier">Передан курьеру</option><option value="delivered">Доставлен</option><option value="cancelled">Отменён</option></select></div>}
+      </div>
+    </article>
+  );
+
+  return <div className="shell">
+    <header>
+      <div className="brand"><span className="logo">A</span><b>AVERO</b><button className="lang" onClick={() => setLang(lang === "ru" ? "uz" : "ru")}><Globe2 size={15} />{lang.toUpperCase()}</button></div>
+      {tab === "home" && <div className="search"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search} /><SlidersHorizontal size={18} /></div>}
+    </header>
+
+    {tab === "home" && <>
+      <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{t.hero}<br /><span>в твоём стиле.</span></h1><p>{t.sub}</p><div className="orb orb1" /><div className="orb orb2" /><div className="hero-foot">НОВАЯ КОЛЛЕКЦИЯ <ChevronRight size={15} /></div></section>
+      <div className="categories">{[t.all, ...Array.from(new Set(products.map(p => p.brand)))].map(item => <button key={item} className={category === (item === t.all ? "Все" : item) ? "active" : ""} onClick={() => setCategory(item === t.all ? "Все" : item)}>{item}</button>)}</div>
+      <div className="section-title"><div><small>CURATED FOR YOU</small><h2>{t.catalog}</h2></div><span>{filtered.length} моделей</span></div>
+      {productsLoading ? <div className="empty-state"><RefreshCw className="spin" />Загружаем каталог…</div> : apiError ? <div className="empty-state error">{apiError}<button className="retry" onClick={loadProducts}>Повторить</button></div> : filtered.length ? <div className="products">{filtered.map(p => productCard(p))}</div> : <div className="empty-state">Пока нет товаров в каталоге.</div>}
+    </>}
+
+    {tab === "install" && <section className="page-section">
+      <div className="page-heading"><small>AVERO FLEX</small><h1>Рассрочка на 12 месяцев</h1><p>Выбери смартфон и отправь заявку. Администратор рассмотрит её и сообщит условия первоначального взноса.</p></div>
+      {products.length ? <div className="products">{products.map(p => productCard(p, true))}</div> : <div className="empty-state">Товары пока не загружены.</div>}
+    </section>}
+
+    {tab === "orders" && <section className="page-section">
+      <div className="page-heading"><small>ЛИЧНЫЙ КАБИНЕТ</small><h1>Мои заказы</h1><p>Здесь отображаются оплаченные и ожидающие оплаты покупки.</p></div>
+      {apiError && <div className="inline-error">{apiError}</div>}
+      {ordersLoading ? <div className="empty-state"><RefreshCw className="spin" />Загружаем заказы…</div> :
+        orders.length ? <div className="order-list">{orders.map(o => orderCard(o))}</div> :
+        <div className="empty-state"><Package size={34} /><b>Заказов пока нет</b><span>Выбери смартфон в каталоге — он появится здесь после оформления.</span><button className="retry" onClick={() => setTab("home")}>Перейти в каталог</button></div>}
+    </section>}
+
+    {tab === "admin" && isAdmin && <section className="page-section admin-page">
+      <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
+      <div className="admin-tabs">
+        {([["overview","Обзор"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"]] as const).map(([key,label]) =>
+          <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
+      </div>
+      {adminError && <div className="inline-error">{adminError}</div>}
+      {adminNotice && <div className="inline-success">{adminNotice}</div>}
+      {adminLoading && <div className="empty-state"><RefreshCw className="spin" />Обновляем данные…</div>}
+      {!adminLoading && adminSection === "overview" && <>
+        <div className="admin-stats">
+          <div><span>Заказы</span><strong>{adminOrders.length}</strong></div>
+          <div><span>Не оплачены</span><strong>{adminOrders.filter(o => o.payment_status !== "paid").length}</strong></div>
+          <div><span>Заявки</span><strong>{applications.filter(a => a.status === "pending").length}</strong></div>
+          <div><span>Товары</span><strong>{adminProducts.filter(p => p.is_active).length}</strong></div>
+        </div>
+        <div className="admin-shortcuts"><button onClick={() => setAdminSection("orders")}><Package />Управление заказами<ChevronRight /></button><button onClick={() => setAdminSection("applications")}><CreditCard />Заявки на рассрочку<ChevronRight /></button><button onClick={() => setAdminSection("products")}><Box />Каталог товаров<ChevronRight /></button></div>
+        <button className="refresh-button" onClick={loadAdmin}><RefreshCw size={15} />Обновить данные</button>
+      </>}
+      {!adminLoading && adminSection === "products" && <>
+        <div className="admin-block-title"><h2><Plus size={18} /> Добавить товар</h2></div>
+        <form className="admin-form" onSubmit={saveProduct}>
+          <div className="form-grid"><input required placeholder="Бренд (Apple)" value={productForm.brand} onChange={e => setProductForm({...productForm,brand:e.target.value})} /><input required placeholder="Модель (iPhone 16 Pro)" value={productForm.model} onChange={e => setProductForm({...productForm,model:e.target.value})} /></div>
+          <input placeholder="Ссылка на фото товара" value={productForm.image_url} onChange={e => setProductForm({...productForm,image_url:e.target.value})} />
+          <input placeholder="Описание" value={productForm.description} onChange={e => setProductForm({...productForm,description:e.target.value})} />
+          <div className="form-grid"><select value={productForm.condition} onChange={e => setProductForm({...productForm,condition:e.target.value})}><option value="new">Новый</option><option value="used">Б/У</option></select><input required placeholder="Цвет" value={productForm.color} onChange={e => setProductForm({...productForm,color:e.target.value})} /></div>
+          <div className="form-grid three"><input required type="number" min="1" placeholder="Память GB" value={productForm.storage_gb} onChange={e => setProductForm({...productForm,storage_gb:e.target.value})} /><input required type="number" min="1" placeholder="RAM GB" value={productForm.ram_gb} onChange={e => setProductForm({...productForm,ram_gb:e.target.value})} /><input required type="number" min="1" placeholder="Цена UZS" value={productForm.price_uzs} onChange={e => setProductForm({...productForm,price_uzs:e.target.value})} /></div>
+          <button className="choose" disabled={productSaving}>{productSaving ? "Сохраняем…" : "Добавить в каталог"}</button>
+        </form>
+        <div className="admin-block-title"><h2>Каталог · {adminProducts.length}</h2></div>
+        <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
+      </>}
+      {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <>{orderCard(o,true)}<div className="admin-customer" key={`customer-${o.id}`}>{o.customer} · {o.phone}<br />{o.address}</div></>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
+      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.phone} · Вариант товара #{a.variant_id} · {a.term_months} месяцев</p><p>{a.address}</p>{a.status === "pending" ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
+    </section>}
+
+    {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
+      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2>
+      <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>
+      <label>Вариант</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{chosen.variants.map(v => <option value={v.id} key={v.id}>{v.color} · {v.storage_gb} GB / {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
+      <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} /><button className="choose" disabled={busy}>{busy ? "Отправка…" : t.send}</button></form>{notice && <p className="notice">{notice}</p>}
+    </section></div>}
+
+    <nav>
+      <button className={tab === "home" ? "selected" : ""} onClick={() => setTab("home")}><Home /><span>{t.home}</span></button>
+      <button className={tab === "install" ? "selected" : ""} onClick={() => setTab("install")}><CreditCard /><span>{t.install}</span></button>
+      <button className={tab === "orders" ? "selected" : ""} onClick={() => setTab("orders")}><Package /><span>{t.orders}</span></button>
+      {isAdmin && <button className={tab === "admin" ? "selected admin-nav" : "admin-nav"} onClick={() => setTab("admin")}><ShieldCheck /><span>{t.admin}</span></button>}
+    </nav>
+  </div>;
 }
