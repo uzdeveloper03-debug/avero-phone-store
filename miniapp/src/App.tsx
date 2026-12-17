@@ -84,6 +84,7 @@ export default function App() {
   });
   const [productSaving, setProductSaving] = useState(false);
   const [adminNotice, setAdminNotice] = useState("");
+  const [passportPreview, setPassportPreview] = useState<{ id: number; url: string; filename: string } | null>(null);
 
   const api = useCallback(async (path: string, options: RequestInit = {}) => {
     const headers = new Headers(options.headers || {});
@@ -203,16 +204,26 @@ export default function App() {
       const response = await fetch(`${API}/api/admin/installment-applications/${id}/documents/${side}`, { headers });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
-        throw new Error(error.detail || "Не удалось скачать документ");
+        throw new Error(error.detail || "Не удалось открыть паспорт");
       }
       const blob = await response.blob();
-      const type = response.headers.get("Content-Type") || "";
+      if (!blob.size) throw new Error("Файл паспорта пустой");
+      const type = response.headers.get("Content-Type") || blob.type;
       const extension = type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg";
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a"); link.href = url; link.download = `AVERO-passport-${id}-${side}.${extension}`;
-      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось скачать документ"); }
+      setPassportPreview({ id, url, filename: `AVERO-passport-${id}-front.${extension}` });
+      setAdminError("");
+    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось открыть паспорт"); }
   }
+
+  function closePassportPreview() {
+    if (passportPreview?.url) URL.revokeObjectURL(passportPreview.url);
+    setPassportPreview(null);
+  }
+
+  useEffect(() => () => {
+    if (passportPreview?.url) URL.revokeObjectURL(passportPreview.url);
+  }, [passportPreview]);
 
   async function decideApplication(id: number, status: "approved" | "rejected") {
     const amount = Number(downPayments[id] || 0);
@@ -256,19 +267,20 @@ export default function App() {
     } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось изменить товар"); }
   }
 
-  const productCard = (product: Product, installment = false) => (
-    <article className="product" key={product.id}>
-      <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img src={url} alt={`${product.model} фото ${i + 1}`} loading="lazy" decoding="async" /><span className="photo-watermark">AVERO</span></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div><span>{product.brand}</span></div>
-      <div className="product-info">
-        <small>{product.brand.toUpperCase()} · {product.condition === "used" ? "Б/У" : "НОВЫЙ"}</small>
-        <h3>{product.model}</h3><p>{product.description}</p>
-        <div className="spec">{product.variants[0]?.storage_gb} GB · RAM {product.variants[0]?.ram_gb} GB · {product.variants[0]?.color}</div>
-        <strong>{money(product.variants[0]?.price_uzs || "0")}</strong>
-        <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? t.apply : t.buy}<ChevronRight size={16} /></button>
-        {!installment && <button className="install-link" onClick={() => open(product, "installment")}>{t.apply}</button>}
-      </div>
-    </article>
-  );
+  const productCard = (product: Product, installment = false) => {
+    const prices = product.variants.map(variant => Number(variant.price_uzs)).filter(Number.isFinite);
+    const startingPrice = prices.length ? Math.min(...prices) : 0;
+    return (
+      <article className="product" key={product.id}>
+        <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img src={url} alt={`${product.model} фото ${i + 1}`} loading="lazy" decoding="async" /><span className="photo-watermark">AVERO</span></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div></div>
+        <div className="product-info product-info-compact">
+          <h3>{product.brand} {product.model}</h3>
+          <strong>{prices.length > 1 ? "от " : ""}{money(startingPrice)}</strong>
+          <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? "Выбрать" : "Подробнее"}<ChevronRight size={16} /></button>
+        </div>
+      </article>
+    );
+  };
 
   const orderCard = (order: StoreOrder, admin = false) => (
     <article className="order-card" key={order.id}>
@@ -348,8 +360,10 @@ export default function App() {
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
-      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Скачать паспорт · лицевая</button> : <span>Лицевая сторона не загружена</span>}</div>{a.status === "pending" && !a.passport_front_uploaded ? <p className="document-waiting">Для решения нужна лицевая сторона паспорта.</p> : null}{a.status === "pending" && a.passport_front_uploaded ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
+      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Открыть фото паспорта</button> : <span>Лицевая сторона не загружена</span>}</div>{a.status === "pending" && !a.passport_front_uploaded ? <p className="document-waiting">Для решения нужна лицевая сторона паспорта.</p> : null}{a.status === "pending" && a.passport_front_uploaded ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
     </section>}
+
+    {passportPreview && <div className="overlay" onClick={closePassportPreview}><section className="checkout passport-preview" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={closePassportPreview}><X /></button><small>AVERO · ЗАЩИЩЁННЫЙ ДОКУМЕНТ</small><h2>Паспорт · заявка #{passportPreview.id}</h2><img src={passportPreview.url} alt="Лицевая сторона паспорта" /><a className="choose" href={passportPreview.url} download={passportPreview.filename}>Скачать изображение</a></section></div>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
       <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{(chosen.gallery_images?.length ? chosen.gallery_images : chosen.image_url ? [chosen.image_url] : []).map((url, i) => <div className="gallery-slide detail-slide" key={`${url}-${i}`}><img src={url} alt={`${chosen.model} фото ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} decoding="async" /><span className="photo-watermark">AVERO</span></div>)}</div><p className="product-description">{chosen.description}</p>
