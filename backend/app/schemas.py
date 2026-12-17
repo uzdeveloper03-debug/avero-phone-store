@@ -74,6 +74,10 @@ class ProductActiveUpdate(BaseModel):
     is_active: bool
 
 
+class LanguagePreferenceIn(BaseModel):
+    preferred_language: Literal["ru", "uz"]
+
+
 class TelegramUserIn(BaseModel):
     id: int = Field(gt=0)
     username: str | None = Field(default=None, max_length=64)
