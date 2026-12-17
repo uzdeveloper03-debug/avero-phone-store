@@ -143,12 +143,14 @@ def upgrade():
         )).first()
         if existing:
             continue
-        result = conn.execute(products.insert().values(
-            brand=item["brand"], model=item["model"], description=item["description"],
-            condition="new", image_url=item["image"], gallery_images=item["gallery"],
-            is_active=True,
-        ))
-        product_id = result.inserted_primary_key[0]
+        result = conn.execute(
+            products.insert().values(
+                brand=item["brand"], model=item["model"], description=item["description"],
+                condition="new", image_url=item["image"], gallery_images=item["gallery"],
+                is_active=True,
+            ).returning(products.c.id)
+        )
+        product_id = result.scalar_one()
         conn.execute(variants.insert(), [
             {"product_id": product_id, "color": color, "storage_gb": storage,
              "ram_gb": ram, "price_uzs": price}
