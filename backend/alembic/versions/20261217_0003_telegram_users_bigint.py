@@ -9,13 +9,14 @@ depends_on = None
 
 
 def upgrade():
-    op.alter_column(
-        "customers", "telegram_id",
-        existing_type=sa.Integer(),
-        type_=sa.BigInteger(),
-        existing_nullable=True,
-        postgresql_using="telegram_id::bigint",
-    )
+    with op.batch_alter_table("customers") as batch_op:
+        batch_op.alter_column(
+            "telegram_id",
+            existing_type=sa.Integer(),
+            type_=sa.BigInteger(),
+            existing_nullable=True,
+            postgresql_using="telegram_id::bigint",
+        )
     op.create_table(
         "telegram_users",
         sa.Column("telegram_id", sa.BigInteger(), primary_key=True),
@@ -30,10 +31,11 @@ def upgrade():
 
 def downgrade():
     op.drop_table("telegram_users")
-    op.alter_column(
-        "customers", "telegram_id",
-        existing_type=sa.BigInteger(),
-        type_=sa.Integer(),
-        existing_nullable=True,
-        postgresql_using="telegram_id::integer",
-    )
+    with op.batch_alter_table("customers") as batch_op:
+        batch_op.alter_column(
+            "telegram_id",
+            existing_type=sa.BigInteger(),
+            type_=sa.Integer(),
+            existing_nullable=True,
+            postgresql_using="telegram_id::integer",
+        )
