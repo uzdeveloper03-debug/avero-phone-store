@@ -64,3 +64,15 @@ class TelegramUserIn(BaseModel):
     first_name: str | None = Field(default=None, max_length=128)
     last_name: str | None = Field(default=None, max_length=128)
     language_code: str | None = Field(default=None, max_length=16)
+
+
+class VariantEditIn(VariantIn):
+    id: int | None = Field(default=None, gt=0)
+
+
+class ProductUpdate(BaseModel):
+    brand: str = Field(min_length=1, max_length=80)
+    model: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=5000)
+    condition: Literal["new", "used"] = "new"
+    variants: list[VariantEditIn] = Field(min_length=1, max_length=100)
