@@ -80,6 +80,7 @@ class TelegramUserIn(BaseModel):
     first_name: str | None = Field(default=None, max_length=128)
     last_name: str | None = Field(default=None, max_length=128)
     language_code: str | None = Field(default=None, max_length=16)
+    preferred_language: Literal["ru", "uz"] | None = None
 
 
 class VariantEditIn(VariantIn):
