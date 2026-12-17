@@ -74,7 +74,7 @@ def upgrade():
         products.update()
         .where(products.c.brand == "Xiaomi", products.c.model == "Redmi 17")
         .values(
-            image_url="https://www.pixmania.com/fr/fr/redmi-17-4g-128-go-noir-661100.html",
+            image_url="https://imagedelivery.net/JAV112JY973Crznn4xb8Sg/903a8a51-778d-41a1-4f44-a03542b0bf00/public",
             gallery_images=[
                 "https://imagedelivery.net/JAV112JY973Crznn4xb8Sg/903a8a51-778d-41a1-4f44-a03542b0bf00/public",
                 "https://media.bakuelectronics.az/media/inventImages/Smartfon_Xiaomi_Redmi_17_8GB256GB_Blue_4.webp",
