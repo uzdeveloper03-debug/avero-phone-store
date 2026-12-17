@@ -53,183 +53,120 @@ async def _register_font() -> None:
 
 
 async def build_project_profile_pdf(support_url: str = "") -> bytes:
-    """Build an informational project profile; it is not a company registration document."""
+    """Create a customer-facing AVERO store brochure."""
     await _register_font()
 
     buffer = BytesIO()
     doc = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        rightMargin=20 * mm,
-        leftMargin=20 * mm,
-        topMargin=22 * mm,
-        bottomMargin=20 * mm,
-        title="AVERO — профиль проекта",
-        author="AVERO",
-        subject="Информационный профиль проекта AVERO",
+        buffer, pagesize=A4, rightMargin=21 * mm, leftMargin=21 * mm,
+        topMargin=23 * mm, bottomMargin=20 * mm,
+        title="AVERO — магазин смартфонов", author="AVERO",
+        subject="Информация для покупателей AVERO",
     )
 
     styles = getSampleStyleSheet()
     styles.add(ParagraphStyle(
-        name="AveroTitle",
-        fontName=FONT_NAME,
-        fontSize=30,
-        leading=36,
-        textColor=NAVY,
-        alignment=TA_CENTER,
-        spaceAfter=3 * mm,
+        name="AveroHero", fontName=FONT_NAME, fontSize=34, leading=40,
+        textColor=NAVY, alignment=TA_CENTER, spaceAfter=2 * mm,
     ))
     styles.add(ParagraphStyle(
-        name="AveroSubtitle",
-        fontName=FONT_NAME,
-        fontSize=10,
-        leading=15,
+        name="AveroTag", fontName=FONT_NAME, fontSize=10, leading=15,
+        textColor=BLUE, alignment=TA_CENTER, spaceAfter=8 * mm,
+    ))
+    styles.add(ParagraphStyle(
+        name="AveroH", fontName=FONT_NAME, fontSize=14, leading=19,
+        textColor=NAVY, spaceBefore=5 * mm, spaceAfter=2 * mm,
+    ))
+    styles.add(ParagraphStyle(
+        name="AveroP", fontName=FONT_NAME, fontSize=9.2, leading=15,
+        textColor=colors.HexColor("#263244"), spaceAfter=2.5 * mm,
+    ))
+    styles.add(ParagraphStyle(
+        name="AveroCallout", fontName=FONT_NAME, fontSize=9.2, leading=15,
+        textColor=colors.HexColor("#23345A"),
+        backColor=colors.HexColor("#EEF2FF"), borderColor=colors.HexColor("#D9E0FF"),
+        borderWidth=.7, borderPadding=10, spaceBefore=3 * mm, spaceAfter=4 * mm,
+    ))
+    styles.add(ParagraphStyle(
+        name="AveroTiny", fontName=FONT_NAME, fontSize=7.5, leading=11,
         textColor=MUTED,
-        alignment=TA_CENTER,
-        spaceAfter=7 * mm,
-    ))
-    styles.add(ParagraphStyle(
-        name="AveroHeading",
-        fontName=FONT_NAME,
-        fontSize=13,
-        leading=18,
-        textColor=NAVY,
-        spaceBefore=5 * mm,
-        spaceAfter=2 * mm,
-    ))
-    styles.add(ParagraphStyle(
-        name="AveroBody",
-        fontName=FONT_NAME,
-        fontSize=9,
-        leading=14,
-        textColor=colors.HexColor("#263244"),
-        alignment=TA_LEFT,
-        spaceAfter=2 * mm,
-    ))
-    styles.add(ParagraphStyle(
-        name="AveroSmall",
-        fontName=FONT_NAME,
-        fontSize=7.5,
-        leading=11,
-        textColor=MUTED,
-        spaceAfter=1 * mm,
-    ))
-    styles.add(ParagraphStyle(
-        name="AveroStatus",
-        fontName=FONT_NAME,
-        fontSize=9,
-        leading=14,
-        textColor=colors.HexColor("#7C3E12"),
-        backColor=colors.HexColor("#FFF5E7"),
-        borderColor=colors.HexColor("#F2D3A6"),
-        borderWidth=0.6,
-        borderPadding=8,
-        spaceBefore=3 * mm,
-        spaceAfter=4 * mm,
     ))
 
     story = [
-        Spacer(1, 12 * mm),
-        Paragraph("AVERO", styles["AveroTitle"]),
-        Paragraph("ПРОФИЛЬ ПРОЕКТА · ИНФОРМАЦИОННЫЙ ДОКУМЕНТ", styles["AveroSubtitle"]),
-        HRFlowable(width="100%", thickness=1.2, color=BLUE, spaceBefore=1 * mm, spaceAfter=6 * mm),
+        Spacer(1, 13 * mm),
+        Paragraph("AVERO", styles["AveroHero"]),
+        Paragraph("СМАРТФОНЫ · ВЫБОР · ПОКУПКА · ПОДДЕРЖКА", styles["AveroTag"]),
+        HRFlowable(width="100%", thickness=1.5, color=BLUE, spaceAfter=7 * mm),
         Paragraph(
-            "<b>Статус проекта:</b> AVERO развивается как онлайн-проект по продаже смартфонов. "
-            "По состоянию на 17 декабря 2026 года юридическое лицо ООО «AVERO» ещё не зарегистрировано. "
-            "Деятельность проекта ведётся физическим лицом.",
-            styles["AveroStatus"],
+            "<b>Добро пожаловать в AVERO.</b><br/>"
+            "Мы развиваем удобное пространство для выбора смартфонов: "
+            "с понятным каталогом, вариантами моделей и конфигураций, "
+            "оформлением заказа через Telegram и поддержкой на каждом этапе.",
+            styles["AveroCallout"],
         ),
-        Paragraph("1. О проекте", styles["AveroHeading"]),
+        Paragraph("Наш подход", styles["AveroH"]),
         Paragraph(
-            "AVERO — цифровой проект в сфере смартфонов, ориентированный на удобный выбор устройств "
-            "и взаимодействие с покупателями через Telegram-бот и мини-приложение. "
-            "Основной фокус проекта — понятная информация о товарах, удобное оформление обращений "
-            "и развитие клиентской поддержки.",
-            styles["AveroBody"],
+            "Мы стремимся сделать покупку смартфона понятной: показать доступные модели, "
+            "память, цвет и цену, помочь разобраться с выбором и ответить на вопросы до оформления заказа. "
+            "Актуальные сведения о конкретном устройстве отображаются в его карточке или уточняются "
+            "у поддержки перед оплатой.",
+            styles["AveroP"],
         ),
-        Paragraph("2. Направления деятельности", styles["AveroHeading"]),
+        Paragraph("Как оформить покупку", styles["AveroH"]),
         Paragraph(
-            "• Онлайн-каталог смартфонов и оформление заказов через цифровые каналы.<br/>"
-            "• Консультации и поддержка покупателей.<br/>"
-            "• Развитие площадки для размещения смартфонов сторонними продавцами — планируемое направление.",
-            styles["AveroBody"],
+            "<b>01 · Выберите смартфон.</b> Откройте каталог AVERO и найдите подходящую модель.<br/>"
+            "<b>02 · Уточните детали.</b> Проверьте конфигурацию, состояние устройства, комплектацию, "
+            "наличие и условия доставки.<br/>"
+            "<b>03 · Подтвердите заказ.</b> Перед оплатой ознакомьтесь с итоговой стоимостью "
+            "и согласованными условиями покупки.<br/>"
+            "<b>04 · Получите поддержку.</b> Если возник вопрос по заказу, обратитесь через кнопку "
+            "«Поддержка» в боте.",
+            styles["AveroP"],
         ),
-        Paragraph("3. Планируемая безопасная сделка", styles["AveroHeading"]),
+        Paragraph("Покупка б/у смартфона", styles["AveroH"]),
         Paragraph(
-            "AVERO рассматривает запуск механизма, при котором покупатель оплачивает устройство, "
-            "продавец отправляет его, покупатель проверяет соответствие описанию, а затем продавцу "
-            "перечисляется оплата за вычетом согласованной комиссии. Порядок удержания, возврата и "
-            "перевода денежных средств будет запущен только после юридического оформления бизнеса "
-            "и согласования законной платёжной инфраструктуры. На дату документа эта функция "
-            "<b>не заявляется как действующая услуга</b>.",
-            styles["AveroBody"],
+            "Для устройств с пробегом особенно важно заранее уточнить фактическое состояние экрана и корпуса, "
+            "работу Face ID или биометрии, камер, динамиков и кнопок, состояние аккумулятора, "
+            "историю ремонта, IMEI и комплект поставки. Не полагайтесь только на название модели "
+            "или фотографии — запросите подтверждение состояния конкретного экземпляра до оплаты.",
+            styles["AveroP"],
         ),
-        Paragraph("4. Организационный статус", styles["AveroHeading"]),
-    ]
-
-    rows = [
-        [Paragraph("<b>Планируемая форма</b>", styles["AveroBody"]),
-         Paragraph("Общество с ограниченной ответственностью (ООО)", styles["AveroBody"])],
-        [Paragraph("<b>Планируемое название</b>", styles["AveroBody"]),
-         Paragraph("AVERO", styles["AveroBody"])],
-        [Paragraph("<b>Структура владения</b>", styles["AveroBody"]),
-         Paragraph("Планируется один учредитель с долей 100%", styles["AveroBody"])],
-        [Paragraph("<b>Директор</b>", styles["AveroBody"]),
-         Paragraph("Планируется назначение единственного учредителя", styles["AveroBody"])],
-        [Paragraph("<b>Уставный капитал</b>", styles["AveroBody"]),
-         Paragraph("Размер пока не определён", styles["AveroBody"])],
-        [Paragraph("<b>Юридический адрес</b>", styles["AveroBody"]),
-         Paragraph("Не подтверждён и не указан", styles["AveroBody"])],
-        [Paragraph("<b>Регистрационные реквизиты</b>", styles["AveroBody"]),
-         Paragraph("Ещё не присвоены", styles["AveroBody"])],
-    ]
-    table = Table(rows, colWidths=[55 * mm, 105 * mm], hAlign="LEFT")
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), PALE),
-        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#D8DFEA")),
-        ("INNERGRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D8DFEA")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 8),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-        ("TOPPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-    ]))
-    story.extend([
-        table,
-        Paragraph("5. Связь с AVERO", styles["AveroHeading"]),
+        Paragraph("Связь и помощь", styles["AveroH"]),
         Paragraph(
-            "По вопросам работы проекта обращайтесь через кнопку «Поддержка» в официальном Telegram-боте AVERO."
-            + (f" Дополнительный канал: {support_url}" if support_url and support_url != "https://t.me/" else ""),
-            styles["AveroBody"],
+            "Команда AVERO принимает обращения по вопросам ассортимента, оформления заказа "
+            "и работы магазина через кнопку «Поддержка» в Telegram-боте."
+            + (f"<br/>Канал поддержки: {support_url}" if support_url and support_url != "https://t.me/" else ""),
+            styles["AveroP"],
         ),
-        Paragraph("6. Важное юридическое уведомление", styles["AveroHeading"]),
+        Paragraph("Наши принципы", styles["AveroH"]),
         Paragraph(
-            "Этот файл является информационным описанием проекта AVERO. Он не является свидетельством "
-            "о государственной регистрации, выпиской из реестра, лицензией, публичной офертой, "
-            "договором, банковской гарантией или подтверждением статуса юридического лица. "
-            "Документ не подтверждает регистрацию ООО «AVERO»: на указанную дату такое ООО ещё не создано. "
-            "Юридические обязательства по будущим услугам будут определяться отдельными договорами "
-            "и опубликованными правилами после надлежащего оформления деятельности.",
-            styles["AveroBody"],
+            "• Понятная информация о товаре до оплаты.<br/>"
+            "• Возможность задать вопросы перед оформлением заказа.<br/>"
+            "• Прозрачное согласование цены, доставки и условий покупки.<br/>"
+            "• Внимательное отношение к обращениям покупателей.",
+            styles["AveroP"],
         ),
         Spacer(1, 5 * mm),
-        HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#D8DFEA")),
+        HRFlowable(width="100%", thickness=.6, color=colors.HexColor("#D8DFEA")),
+        Spacer(1, 3 * mm),
         Paragraph(
-            "Дата подготовки: 17 декабря 2026 года · Версия 1.0<br/>"
-            "Шрифт: DejaVu Sans (DejaVu Fonts, свободная лицензия).",
-            styles["AveroSmall"],
+            "AVERO · Информация для покупателей<br/>"
+            "Порядок оплаты, доставки, возврата и иные условия конкретной покупки "
+            "сообщаются покупателю до подтверждения заказа. Эта презентация не заменяет "
+            "условия конкретного заказа или обязательные документы продавца.",
+            styles["AveroTiny"],
         ),
-    ])
+    ]
 
     def draw_page(canvas, document):
         canvas.saveState()
         width, height = A4
         canvas.setFillColor(NAVY)
         canvas.setFont(FONT_NAME, 8)
-        canvas.drawString(20 * mm, height - 12 * mm, "AVERO")
+        canvas.drawString(21 * mm, height - 12 * mm, "AVERO")
         canvas.setFillColor(MUTED)
         canvas.setFont(FONT_NAME, 7)
-        canvas.drawRightString(width - 20 * mm, 10 * mm, f"Информационный профиль · {document.page}")
+        canvas.drawRightString(width - 21 * mm, 10 * mm, f"AVERO · {document.page}")
         canvas.restoreState()
 
     doc.build(story, onFirstPage=draw_page, onLaterPages=draw_page)
