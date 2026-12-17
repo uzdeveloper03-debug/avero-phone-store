@@ -257,6 +257,47 @@ def installment(payload: InstallmentIn, db: Session = Depends(get_db),
     return {"id": application.id, "status": application.status, "term_months": 12}
 
 
+def notify_installment_admins(application_id: int, customer: Customer, product: Product | None,
+                              variant: ProductVariant | None, telegram_user: dict,
+                              image_data: bytes, mime_type: str) -> bool:
+    """Send the uploaded passport image and basic applicant identity to each configured admin."""
+    admin_ids = settings.admin_ids
+    if not settings.bot_token or not admin_ids or not image_data:
+        return False
+    username = telegram_user.get("username")
+    display_name = " ".join(
+        part for part in (telegram_user.get("first_name"), telegram_user.get("last_name")) if part
+    ) or customer.name or "Без имени"
+    identity = f"@{username}" if username else display_name
+    caption = (
+        "🆕 Новая заявка AVERO на рассрочку\\n"
+        f"Заявка: #{application_id}\\n"
+        f"Пользователь: {identity}\\n"
+        f"Telegram ID: {customer.telegram_id or telegram_user.get('id', '—')}\\n"
+        f"Модель: {product.brand + ' ' + product.model if product else '—'}\\n"
+        f"Вариант: {variant.color}, {variant.storage_gb} GB / RAM {variant.ram_gb} GB"
+        if variant and product else
+        "🆕 Новая заявка AVERO на рассрочку\\n"
+        f"Заявка: #{application_id}\\nПользователь: {identity}\\n"
+        f"Telegram ID: {customer.telegram_id or telegram_user.get('id', '—')}"
+    )
+    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(mime_type, "jpg")
+    delivered = []
+    for admin_id in sorted(admin_ids):
+        try:
+            response = httpx.post(
+                f"https://api.telegram.org/bot{settings.bot_token}/sendPhoto",
+                data={"chat_id": str(admin_id), "caption": caption[:1024]},
+                files={"photo": (f"AVERO-passport-{application_id}.{extension}", image_data, mime_type)},
+                timeout=15,
+            )
+            response.raise_for_status()
+            delivered.append(bool(response.json().get("ok")))
+        except (httpx.HTTPError, ValueError):
+            delivered.append(False)
+    return bool(delivered) and all(delivered)
+
+
 @app.post("/api/installment-applications/{application_id}/documents/{side}", status_code=201)
 async def upload_installment_document(
     application_id: int,
@@ -299,7 +340,12 @@ async def upload_installment_document(
     document.nonce = nonce
     document.ciphertext = encrypted
     db.commit()
-    return {"uploaded": True, "side": side}
+    variant = db.get(ProductVariant, application.variant_id)
+    product = db.get(Product, variant.product_id) if variant else None
+    notification_sent = notify_installment_admins(
+        application.id, customer, product, variant, telegram_user, data, file.content_type
+    )
+    return {"uploaded": True, "side": side, "admin_notification_sent": notification_sent}
 
 
 def notify_installment_customer(telegram_id: int | None, status: str, down_payment: Decimal | None) -> bool:
@@ -394,8 +440,8 @@ def download_installment_document(
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
-    if side not in {"front", "back"}:
-        raise HTTPException(404, "Document side not found")
+    if side != "front":
+        raise HTTPException(404, "Only the front passport image is available")
     document = db.scalar(select(InstallmentDocument).where(
         InstallmentDocument.application_id == application_id,
         InstallmentDocument.side == side,
