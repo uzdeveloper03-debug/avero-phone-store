@@ -12,9 +12,9 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
-from app.models import Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductVariant, TelegramUser
+from app.models import Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_event, verify_tolovgo_signature
-from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, TelegramUserIn
+from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn
 from app.security import require_admin, require_telegram_user
 from app.services import create_application, create_order, create_product, decide_application, list_products, upsert_telegram_user
 
@@ -128,6 +128,91 @@ def admin_products(db: Session = Depends(get_db), admin: dict = Depends(require_
         }
         for product in products
     ]
+
+
+@app.patch("/api/admin/products/{product_id}", response_model=ProductOut)
+def admin_update_product(
+    product_id: int, payload: ProductUpdate, db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    submitted_ids = {item.id for item in payload.variants if item.id is not None}
+    existing_ids = {variant.id for variant in product.variants}
+    if not submitted_ids.issubset(existing_ids):
+        raise HTTPException(422, "Variant does not belong to this product")
+    for variant in list(product.variants):
+        if variant.id not in submitted_ids:
+            in_use = db.scalar(select(Order.id).where(Order.variant_id == variant.id).limit(1))
+            installment_in_use = db.scalar(select(InstallmentApplication.id).where(
+                InstallmentApplication.variant_id == variant.id
+            ).limit(1))
+            if in_use or installment_in_use:
+                raise HTTPException(409, f"Нельзя удалить вариант #{variant.id}: он связан с заказом или заявкой")
+            db.delete(variant)
+    product.brand = payload.brand
+    product.model = payload.model
+    product.description = payload.description
+    product.condition = payload.condition
+    for item in payload.variants:
+        values = item.model_dump(exclude={"id"})
+        if item.id is None:
+            product.variants.append(ProductVariant(**values))
+        else:
+            variant = next(v for v in product.variants if v.id == item.id)
+            for key, value in values.items():
+                setattr(variant, key, value)
+    db.commit()
+    db.refresh(product)
+    return product
+
+
+@app.post("/api/admin/products/{product_id}/photos")
+async def admin_upload_product_photo(
+    product_id: int, file: UploadFile = File(...), slot: str = "main",
+    db: Session = Depends(get_db), admin: dict = Depends(require_admin),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Product not found")
+    if slot not in {"main", "gallery"}:
+        raise HTTPException(422, "slot must be main or gallery")
+    allowed = {"image/jpeg", "image/png", "image/webp"}
+    if file.content_type not in allowed:
+        raise HTTPException(415, "Загрузите JPG, PNG или WEBP")
+    data = await file.read(8 * 1024 * 1024 + 1)
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(413, "Максимальный размер фото — 8 МБ")
+    signatures = {
+        "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
+        "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+    }
+    if not signatures.get(file.content_type, False):
+        raise HTTPException(415, "Файл не соответствует формату изображения")
+    photo = ProductPhoto(product_id=product.id, mime_type=file.content_type, data=data)
+    db.add(photo)
+    db.flush()
+    photo_url = f"{settings.public_api_url.rstrip('/')}/api/product-photos/{photo.id}" if settings.public_api_url else f"/api/product-photos/{photo.id}"
+    if slot == "main":
+        product.image_url = photo_url
+        product.gallery_images = [photo_url]
+    else:
+        product.gallery_images = list(product.gallery_images or []) + [photo_url]
+        if not product.image_url:
+            product.image_url = photo_url
+    db.commit()
+    return {"id": photo.id, "url": photo_url, "slot": slot}
+
+
+@app.get("/api/product-photos/{photo_id}")
+def get_product_photo(photo_id: int, db: Session = Depends(get_db)):
+    photo = db.get(ProductPhoto, photo_id)
+    if photo is None:
+        raise HTTPException(404, "Photo not found")
+    return Response(content=photo.data, media_type=photo.mime_type,
+                     headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.patch("/api/admin/products/{product_id}/active")
