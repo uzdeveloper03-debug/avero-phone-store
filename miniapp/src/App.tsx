@@ -23,9 +23,9 @@ type Application = {
   storage_gb: number; ram_gb: number; passport_front_uploaded?: boolean;
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
-type BotSettings = { sell_phone_url: string; support_username: string };
+type BotSettings = { sell_phone_url: string; support_username: string; hero_title: string; hero_subtitle: string; announcement_text: string };
 type BroadcastResult = { status?: string; processed?: number; total: number; sent: number; failed: number; blocked: number; details: { telegram_id: number; reason: string }[] };
-type UserStatistics = { total_users: number; active_24h: number; active_7d: number; new_today: number; new_7d: number; new_30d: number; languages: { language: string; count: number }[]; daily_registrations: { date: string; count: number }[]; updated_at?: string; };
+type UserStatistics = { total_users: number; active_24h: number; active_7d: number; new_today: number; new_7d: number; new_30d: number; paid_orders: number; revenue_uzs: string; average_check_uzs: string; languages: { language: string; count: number }[]; daily_registrations: { date: string; count: number }[]; updated_at?: string; };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
@@ -59,6 +59,13 @@ export default function App() {
   const [productsLoading, setProductsLoading] = useState(true);
   const [apiError, setApiError] = useState("");
   const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState("newest");
+  const [conditionFilter, setConditionFilter] = useState("all");
+  const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [showCompare, setShowCompare] = useState(false);
+  const [adminOrderSearch, setAdminOrderSearch] = useState("");
+  const [adminOrderFilter, setAdminOrderFilter] = useState("all");
+  const [broadcastHistory, setBroadcastHistory] = useState<any[]>([]);
   const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
   const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "broadcast" | "products" | "orders" | "applications" | "settings">("overview");
   const [lang, setLang] = useState<"ru" | "uz">("ru");
@@ -88,7 +95,7 @@ export default function App() {
   const [broadcastFile, setBroadcastFile] = useState<File | null>(null);
   const [broadcastSending, setBroadcastSending] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState<BroadcastResult | null>(null);
-  const [botSettings, setBotSettings] = useState<BotSettings>({ sell_phone_url: "", support_username: "" });
+  const [botSettings, setBotSettings] = useState<BotSettings>({ sell_phone_url: "", support_username: "", hero_title: "Технологии ближе", hero_subtitle: "Выбирай свой следующий смартфон", announcement_text: "" });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [adminError, setAdminError] = useState("");
   const [downPayments, setDownPayments] = useState<Record<number, string>>({});
@@ -134,30 +141,33 @@ export default function App() {
     setAdminLoading(true);
     setAdminError("");
     try {
-      const [o, a, p, settings, settingsStats] = await Promise.all([
-        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"), api("/api/admin/bot-settings"), api("/api/admin/statistics")
+      const [o, a, p, settings, settingsStats, history] = await Promise.all([
+        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"),
+        api("/api/admin/bot-settings"), api("/api/admin/statistics"), api("/api/admin/broadcast-history")
       ]);
-      setAdminOrders(o); setApplications(a); setAdminProducts(p); setUserStatistics(settingsStats); setBotSettings({ sell_phone_url: settings?.sell_phone_url || "", support_username: settings?.support_username || "" });
+      setAdminOrders(o); setApplications(a); setAdminProducts(p); setUserStatistics(settingsStats); setBroadcastHistory(Array.isArray(history) ? history : []);
+      setBotSettings({ sell_phone_url: settings?.sell_phone_url || "", support_username: settings?.support_username || "", hero_title: settings?.hero_title || "Технологии ближе", hero_subtitle: settings?.hero_subtitle || "Выбирай свой следующий смартфон", announcement_text: settings?.announcement_text || "" });
     } catch (error) {
       setAdminError(error instanceof Error ? error.message : "Не удалось загрузить панель");
     } finally { setAdminLoading(false); }
   }, [api]);
 
 
-  const sendBroadcast = async (event: FormEvent) => {
+  const sendBroadcast = async (event: FormEvent, testOnly = false) => {
     event.preventDefault();
     setAdminError(""); setAdminNotice(""); setBroadcastResult(null);
     if (!broadcastText.trim()) { setAdminError("Добавьте текст сообщения или подпись к медиа."); return; }
     if (Boolean(broadcastButtonText.trim()) !== Boolean(broadcastButtonUrl.trim())) {
       setAdminError("Заполните оба поля inline-кнопки или оставьте оба пустыми."); return;
     }
-    if (!window.confirm(`Отправить рассылку всем пользователям AVERO (около ${userStatistics?.total_users ?? "—"})?`)) return;
+    if (!window.confirm(testOnly ? "Отправить тест только администратору?" : `Отправить рассылку всем пользователям AVERO (около ${userStatistics?.total_users ?? "—"})?`)) return;
     setBroadcastSending(true);
     try {
       const form = new FormData();
       form.append("text", broadcastText.trim());
       form.append("button_text", broadcastButtonText.trim());
       form.append("button_url", broadcastButtonUrl.trim());
+      form.append("test_only", String(testOnly));
       if (broadcastFile) form.append("file", broadcastFile);
       const queued = await api("/api/admin/broadcast", { method: "POST", body: form }) as { job_id: string };
       let result: BroadcastResult & { status: string; processed: number; error?: string | null };
@@ -166,7 +176,8 @@ export default function App() {
         result = await api(`/api/admin/broadcast/${encodeURIComponent(queued.job_id)}`) as typeof result;
         setBroadcastResult(result);
         if (result.status === "completed") {
-          setAdminNotice("Рассылка завершена. Ниже — отчёт по доставке.");
+          setAdminNotice(testOnly ? "Тестовое сообщение отправлено администратору." : "Рассылка завершена. Ниже — отчёт по доставке.");
+          try { setBroadcastHistory(await api("/api/admin/broadcast-history")); } catch { /* report remains visible */ }
           setBroadcastText(""); setBroadcastButtonText(""); setBroadcastButtonUrl(""); setBroadcastFile(null);
           const picker = document.getElementById("broadcast-file") as HTMLInputElement | null;
           if (picker) picker.value = "";
@@ -204,10 +215,12 @@ export default function App() {
     if (tab === "admin" && isAdmin) loadAdmin();
   }, [tab, isAdmin, loadOrders, loadAdmin]);
 
-  const filtered = useMemo(() => products.filter(p =>
-    (category === "Все" || p.brand === category) &&
-    (`${p.brand} ${p.model}`).toLowerCase().includes(query.toLowerCase())
-  ), [products, category, query]);
+  const filtered = useMemo(() => {
+    const list = products.filter(p => (category === "Все" || p.brand === category) && (conditionFilter === "all" || p.condition === conditionFilter) && (`${p.brand} ${p.model}`).toLowerCase().includes(query.toLowerCase()));
+    return [...list].sort((a,b) => { if (sortBy === "name") return (a.brand+a.model).localeCompare(b.brand+b.model); const price=(p:Product)=>Math.min(...p.variants.map(v=>Number(v.price_uzs)).filter(Number.isFinite)); if(sortBy==="price_asc") return price(a)-price(b); if(sortBy==="price_desc") return price(b)-price(a); return b.id-a.id; });
+  }, [products, category, query, conditionFilter, sortBy]);
+  const comparedProducts = products.filter(p => compareIds.includes(p.id));
+  const toggleCompare = (id:number) => setCompareIds(current => current.includes(id) ? current.filter(x=>x!==id) : current.length<3 ? [...current,id] : current);
 
   const t = lang === "ru"
     ? { home: "Главная", install: "Рассрочка", orders: "Заказы", admin: "Админ", hero: "Технологии ближе", sub: "Выбирай свой следующий смартфон", catalog: "Популярные модели", all: "Все", search: "Поиск смартфона", buy: "Купить", apply: "В рассрочку", send: "Продолжить", name: "Ваше имя", phone: "Номер телефона", address: "Адрес доставки", order: "Покупка", plan: "Рассрочка 12 мес.", close: "Закрыть" }
@@ -417,6 +430,7 @@ export default function App() {
           <h3>{product.brand} {product.model}</h3>
           <strong>{prices.length > 1 ? "от " : ""}{money(startingPrice)}</strong>
           <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? ui.choose : ui.more}<ChevronRight size={16} /></button>
+          {!installment && <button type="button" className="compare-toggle" onClick={() => toggleCompare(product.id)}>{compareIds.includes(product.id) ? "✓ В сравнении" : "＋ Сравнить"}</button>
         </div>
       </article>
     );
@@ -443,9 +457,12 @@ export default function App() {
     </header>
 
     {tab === "home" && <>
-      <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{t.hero}<br /><span>в твоём стиле.</span></h1><p>{t.sub}</p><div className="orb orb1" /><div className="orb orb2" /><div className="hero-foot">НОВАЯ КОЛЛЕКЦИЯ <ChevronRight size={15} /></div></section>
+      <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{botSettings.hero_title || t.hero}<br /><span>в твоём стиле.</span></h1><p>{botSettings.hero_subtitle || t.sub}</p><div className="orb orb1" /><div className="orb orb2" /><div className="hero-foot">НОВАЯ КОЛЛЕКЦИЯ <ChevronRight size={15} /></div></section>
       <div className="categories">{[t.all, ...Array.from(new Set(products.map(p => p.brand)))].map(item => <button key={item} className={category === (item === t.all ? "Все" : item) ? "active" : ""} onClick={() => setCategory(item === t.all ? "Все" : item)}>{item}</button>)}</div>
+      {botSettings.announcement_text && <div className="store-announcement">{botSettings.announcement_text}</div>}
+      <div className="catalog-tools"><label>Состояние <select value={conditionFilter} onChange={e=>setConditionFilter(e.target.value)}><option value="all">Любое</option><option value="new">Новый</option><option value="used">Б/у</option></select></label><label>Сортировка <select value={sortBy} onChange={e=>setSortBy(e.target.value)}><option value="newest">Сначала новые</option><option value="price_asc">Сначала дешевле</option><option value="price_desc">Сначала дороже</option><option value="name">По названию</option></select></label></div>
       <div className="section-title"><div><small>CURATED FOR YOU</small><h2>{t.catalog}</h2></div><span>{filtered.length} моделей</span></div>
+      {compareIds.length > 0 && <div className="compare-tray"><span>Выбрано для сравнения: {compareIds.length}/3</span><button onClick={() => setShowCompare(true)}>Сравнить</button><button onClick={() => setCompareIds([])}>Очистить</button></div>}
       {productsLoading ? <div className="empty-state"><RefreshCw className="spin" />{ui.loading}</div> : apiError ? <div className="empty-state error">{apiError}<button className="retry" onClick={loadProducts}>Повторить</button></div> : filtered.length ? <div className="products">{filtered.map(p => productCard(p))}</div> : <div className="empty-state">{ui.noProducts}</div>}
     </>}
 
@@ -477,6 +494,8 @@ export default function App() {
           <div><span>Не оплачены</span><strong>{adminOrders.filter(o => o.payment_status !== "paid").length}</strong></div>
           <div><span>Заявки</span><strong>{applications.filter(a => a.status === "pending").length}</strong></div>
           <div><span>Товары</span><strong>{adminProducts.filter(p => p.is_active).length}</strong></div>
+          <div><span>Выручка</span><strong>{money(userStatistics?.revenue_uzs || 0)}</strong></div>
+          <div><span>Средний чек</span><strong>{money(userStatistics?.average_check_uzs || 0)}</strong></div>
         </div>
         <div className="admin-shortcuts"><button onClick={() => setAdminSection("orders")}><Package />Управление заказами<ChevronRight /></button><button onClick={() => setAdminSection("applications")}><CreditCard />Заявки на рассрочку<ChevronRight /></button><button onClick={() => setAdminSection("products")}><Box />Каталог товаров<ChevronRight /></button></div>
         <button className="refresh-button" onClick={loadAdmin}><RefreshCw size={15} />Обновить данные</button>
@@ -543,8 +562,9 @@ export default function App() {
           <input type="url" value={broadcastButtonUrl} onChange={e => setBroadcastButtonUrl(e.target.value)} placeholder="https://avero-miniapp-production.up.railway.app/"/>
           <p className="admin-hint">Кнопка появится под сообщением. Если поля пустые — сообщение отправится без кнопки.</p>
           <div className="broadcast-warning">Рассылка отправляется от имени Telegram-бота. Пользователи, заблокировавшие бота, не получат сообщение; Telegram отклонит такую отправку, а остальные сообщения продолжат отправляться.</div>
-          <button className="choose broadcast-submit" disabled={broadcastSending || !broadcastText.trim()}>{broadcastSending ? "Отправляем аудитории…" : "Отправить всей аудитории"}</button>
+          <button type="button" className="retry" disabled={broadcastSending || !broadcastText.trim()} onClick={e => sendBroadcast(e as unknown as FormEvent, true)}>Отправить тест себе</button><button className="choose broadcast-submit" disabled={broadcastSending || !broadcastText.trim()}>{broadcastSending ? "Отправляем аудитории…" : "Отправить всей аудитории"}</button>
         </form>
+        <section className="statistics-panel"><div className="statistics-panel-title"><h3>История рассылок</h3><span>Последние 30</span></div>{broadcastHistory.length ? <div className="broadcast-history">{broadcastHistory.map(item=><article key={item.job_id}><b>{item.test_only?"Тест":"Рассылка"} · {item.media_type}</b><small>{new Date(item.created_at).toLocaleString("ru-RU")}</small><p>{item.message}</p><strong>{item.sent}/{item.total} доставлено · ошибок: {item.failed}</strong></article>)}</div> : <p className="statistics-empty">История появится после первой рассылки.</p>}</section>
         {broadcastResult && <section className="statistics-panel broadcast-report">
           <div className="statistics-panel-title"><h3>Отчёт о доставке</h3><span>Завершено</span></div>
           <div className="broadcast-report-grid"><div><small>Всего</small><strong>{broadcastResult.total}</strong></div><div><small>Доставлено</small><strong>{broadcastResult.sent}</strong></div><div><small>Ошибки</small><strong>{broadcastResult.failed}</strong></div><div><small>Заблокировали бота</small><strong>{broadcastResult.blocked}</strong></div></div>
@@ -586,15 +606,16 @@ export default function App() {
           <button className="choose" disabled={settingsSaving}>{settingsSaving ? "Сохраняем…" : "Сохранить настройки кнопок"}</button>
         </form>
       </>}
-      {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
+      {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div><div className="admin-order-filters"><input value={adminOrderSearch} onChange={e=>setAdminOrderSearch(e.target.value)} placeholder="Поиск по номеру, клиенту или телефону"/><select value={adminOrderFilter} onChange={e=>setAdminOrderFilter(e.target.value)}><option value="all">Все статусы</option><option value="unpaid">Не оплачены</option><option value="assembling">Собираются</option><option value="courier">У курьера</option><option value="delivered">Доставлены</option><option value="cancelled">Отменены</option></select></div>{adminOrders.length ? <div className="order-list">{adminOrders.filter(o=>(("#"+o.id+" "+o.customer+" "+o.phone+" "+o.model).toLowerCase().includes(adminOrderSearch.toLowerCase())) && (adminOrderFilter==="all" || (adminOrderFilter==="unpaid" ? o.payment_status!=="paid" : o.status===adminOrderFilter))).map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
       {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Открыть фото паспорта</button> : <span>Лицевая сторона не загружена</span>}</div>{a.status === "pending" && !a.passport_front_uploaded ? <p className="document-waiting">Для решения нужна лицевая сторона паспорта.</p> : null}{a.status === "pending" && a.passport_front_uploaded ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
     </section>}
 
+    {showCompare && <div className="overlay" onClick={() => setShowCompare(false)}><section className="checkout compare-modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setShowCompare(false)}><X/></button><small>AVERO SMART CHOICE</small><h2>Сравнение смартфонов</h2>{comparedProducts.length < 2 ? <p>Добавьте ещё один смартфон в сравнение.</p> : <div className="compare-table"><div className="compare-row"><b>Параметр</b>{comparedProducts.map(p=><b key={p.id}>{p.brand} {p.model}</b>)}</div>{([["Цена от",(p:Product)=>money(Math.min(...p.variants.map(v=>Number(v.price_uzs))))],["Состояние",p=>p.condition==="used"?"Б/у":"Новый"],["Цвета",p=>Array.from(new Set(p.variants.map(v=>v.color))).join(", ")],["Память",p=>Array.from(new Set(p.variants.map(v=>v.storage_gb))).sort((a,b)=>a-b).map(v=>v+" GB").join(", ")],["ОЗУ",p=>Array.from(new Set(p.variants.map(v=>v.ram_gb))).sort((a,b)=>a-b).map(v=>v+" GB").join(", ")]] as [string,(p:Product)=>string][]).map(([label,value])=><div className="compare-row" key={label}><span>{label}</span>{comparedProducts.map(p=><span key={p.id}>{value(p)}</span>)}</div>)}</div>}</section></div>}
     {passportPreview && <div className="overlay" onClick={closePassportPreview}><section className="checkout passport-preview" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={closePassportPreview}><X /></button><small>AVERO · ЗАЩИЩЁННЫЙ ДОКУМЕНТ</small><h2>Паспорт · заявка #{passportPreview.id}</h2><img src={passportPreview.url} alt="Лицевая сторона паспорта" /><a className="choose" href={passportPreview.url} download={passportPreview.filename}>Скачать изображение</a></section></div>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
       <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{chosenImages.slice(0, 1).map(url => <div className="gallery-slide detail-slide" key={url}><img className="gallery-main" src={optimizedImage(url, 760)} alt={`${chosen.brand} ${chosen.model} · все цвета`} loading="eager" decoding="async" fetchPriority="high" /></div>)}</div><div className="detail-color-swatches" aria-label="Выберите цвет">{chosenColors.map((color, index) => <button type="button" key={color} className={currentColor === color ? "active" : ""} onClick={() => selectColor(color)} aria-label={`Выбрать цвет ${color}`} title={color}><span className="detail-color-dot" style={{ backgroundColor: colorHex(color) }} /></button>)}</div><p className="product-description">{localizedDescription(chosen.description, chosen.condition, chosen.brand, chosen.model)}</p>
-      <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>
+      <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>{mode === "installment" && <div className="installment-estimate"><b>Предварительный расчёт</b><span>Первоначальный взнос 30%: {money(Number(chosen.variants.find(v=>v.id===variantId)?.price_uzs||0)*0.3)}</span><strong>{money(Number(chosen.variants.find(v=>v.id===variantId)?.price_uzs||0)*0.7/12)} / месяц × 12</strong><small>Ориентировочно. Итоговые условия подтверждает администратор.</small></div>}
       <label>{ui.memory}</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{variantsForColor.map(v => <option value={v.id} key={v.id}>{v.storage_gb} GB · {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
       <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} />{mode === "installment" && <div className="passport-fields"><label>{ui.passport}<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportFront(e.target.files?.[0] || null)} /></label>{passportFront && <small>{passportFront.name}</small>}<label className="privacy-consent"><input required type="checkbox" checked={passportConsent} onChange={e => setPassportConsent(e.target.checked)} />{ui.consent}</label><p>{ui.privacy}</p></div>}<button className="choose" disabled={busy}>{busy ? ui.sending : ui.send}</button></form>{notice && <p className="notice">{notice}</p>}
     </section></div>}

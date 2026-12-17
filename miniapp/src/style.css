@@ -461,3 +461,17 @@ nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
 .broadcast-failures b{font-size:11px;color:#e6e9f6}
 .broadcast-failures small{font-size:9px;color:#aeb6ce;overflow-wrap:anywhere}
 @media(min-width:520px){.broadcast-report-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+
+/* AVERO usability upgrades */
+.catalog-tools,.admin-order-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 16px}
+.catalog-tools label,.admin-order-filters input,.admin-order-filters select{display:flex;align-items:center;gap:6px;min-width:0;padding:10px;border:1px solid #354a78;border-radius:12px;background:#111a2d;color:#dce8ff;font-size:11px}
+.catalog-tools select{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#dce8ff;font:inherit}
+.compare-toggle{width:100%;margin-top:8px;padding:9px;border:1px solid #425d91;border-radius:11px;background:#17233b;color:#bcdcff;font-size:11px}
+.compare-tray{position:sticky;bottom:74px;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0;padding:12px;border:1px solid #5273b5;border-radius:14px;background:#111b30;box-shadow:0 8px 26px #0009;font-size:11px}
+.compare-tray button{padding:8px 10px;border:1px solid #4c70ad;border-radius:9px;background:#273b68;color:#fff}
+.compare-table{display:grid;gap:0;overflow:auto}.compare-row{display:grid;grid-template-columns:100px repeat(2,minmax(110px,1fr));gap:8px;padding:11px 0;border-bottom:1px solid #34415f;font-size:11px}.compare-row:first-child{color:#b8cfff}.compare-row span{overflow-wrap:anywhere}
+.store-announcement{margin:12px 0;padding:12px 14px;border:1px solid #3b6caa;border-radius:13px;background:linear-gradient(110deg,#142b49,#26204a);color:#d5eaff;font-size:12px}
+.installment-estimate{display:grid;gap:7px;margin:12px 0;padding:13px;border:1px solid #46639a;border-radius:13px;background:#111d33;color:#dce9ff;font-size:12px}.installment-estimate small{color:#9eacc9;font-size:10px}
+.broadcast-history{display:grid;gap:10px}.broadcast-history article{padding:12px;border:1px solid #34415f;border-radius:12px;background:#141d30}.broadcast-history b,.broadcast-history strong{display:block;font-size:11px}.broadcast-history small{display:block;margin:5px 0;color:#929bb4;font-size:9px}.broadcast-history p{font-size:11px;color:#cbd6ee}
+@media(max-width:390px){.catalog-tools,.admin-order-filters{grid-template-columns:1fr}.compare-tray{flex-wrap:wrap}.compare-row{grid-template-columns:80px repeat(2,minmax(100px,1fr))}}

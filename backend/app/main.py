@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 import base64
 import secrets
+import json
 
 import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -86,8 +87,7 @@ def health():
 def read_bot_settings(db: Session) -> dict[str, str]:
     rows = db.scalars(select(BotSetting)).all()
     values = {row.key: row.value for row in rows}
-    return {"sell_phone_url": values.get("sell_phone_url", ""),
-            "support_username": values.get("support_username", "")}
+    return {"sell_phone_url": values.get("sell_phone_url", ""), "support_username": values.get("support_username", ""), "hero_title": values.get("hero_title", "Технологии ближе"), "hero_subtitle": values.get("hero_subtitle", "Выбирай свой следующий смартфон"), "announcement_text": values.get("announcement_text", "")}
 
 
 @app.get("/api/internal/bot-settings")
@@ -179,6 +179,7 @@ async def admin_broadcast(
     button_text: str = Form(default=""),
     button_url: str = Form(default=""),
     file: UploadFile | None = File(default=None),
+    test_only: bool = Form(default=False),
     db: Session = Depends(get_db),
     admin: dict = Depends(require_admin),
 ):
@@ -206,11 +207,18 @@ async def admin_broadcast(
         raise HTTPException(503, "Telegram BOT_TOKEN не настроен на API")
     # Include configured administrators even if they are not present in the
     # customer audience table, so the sender also receives the campaign.
-    recipients = set(db.scalars(select(TelegramUser.telegram_id)).all())
-    recipients.update(settings.admin_ids)
-    if isinstance(admin.get("id"), int) and admin["id"] > 0:
-        recipients.add(admin["id"])
-    recipients = sorted(recipients)
+    current_admin_id = admin.get("id") if isinstance(admin.get("id"), int) and admin.get("id") > 0 else None
+    if test_only:
+        test_recipient = current_admin_id or (settings.admin_ids[0] if settings.admin_ids else None)
+        if not test_recipient:
+            raise HTTPException(503, "Не удалось определить Telegram ID администратора для теста")
+        recipients = [test_recipient]
+    else:
+        audience = set(db.scalars(select(TelegramUser.telegram_id)).all())
+        audience.update(settings.admin_ids)
+        if current_admin_id:
+            audience.add(current_admin_id)
+        recipients = sorted(audience)
     payload = await file.read(20 * 1024 * 1024 + 1) if file else b""
     if file and len(payload) > 20 * 1024 * 1024:
         raise HTTPException(413, "Максимальный размер файла — 20 МБ")
@@ -218,7 +226,9 @@ async def admin_broadcast(
     broadcast_jobs[job_id] = {
         "job_id": job_id, "status": "queued", "total": len(recipients),
         "processed": 0, "sent": 0, "failed": 0, "blocked": 0,
-        "details": [], "error": None,
+        "details": [], "error": None, "created_at": datetime.now(timezone.utc).isoformat(),
+        "message_preview": message_text[:240], "media_type": file.content_type if file else "text",
+        "test_only": test_only, "history_saved": False,
     }
     background_tasks.add_task(
         run_broadcast_job, job_id, recipients, message_text, keyboard, payload,
@@ -229,11 +239,39 @@ async def admin_broadcast(
 
 
 @app.get("/api/admin/broadcast/{job_id}")
-def admin_broadcast_status(job_id: str, admin: dict = Depends(require_admin)):
+def admin_broadcast_status(job_id: str, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     job = broadcast_jobs.get(job_id)
     if job is None:
         raise HTTPException(404, "Рассылка не найдена или сервер был перезапущен")
+    if job.get("status") == "completed" and not job.get("history_saved"):
+        row = db.scalar(select(BotSetting).where(BotSetting.key == "broadcast_history"))
+        try:
+            history = json.loads(row.value) if row and row.value else []
+        except (TypeError, ValueError):
+            history = []
+        history.insert(0, {"job_id": job_id, "created_at": job.get("created_at"),
+            "message": job.get("message_preview", ""), "media_type": job.get("media_type", "text"),
+            "test_only": job.get("test_only", False), "total": job.get("total", 0),
+            "sent": job.get("sent", 0), "failed": job.get("failed", 0), "blocked": job.get("blocked", 0)})
+        history = history[:30]
+        if row is None:
+            db.add(BotSetting(key="broadcast_history", value=json.dumps(history, ensure_ascii=False)))
+        else:
+            row.value = json.dumps(history, ensure_ascii=False)
+        db.commit()
+        job["history_saved"] = True
     return job
+
+
+@app.get("/api/admin/broadcast-history")
+def admin_broadcast_history(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    row = db.scalar(select(BotSetting).where(BotSetting.key == "broadcast_history"))
+    if not row or not row.value:
+        return []
+    try:
+        return json.loads(row.value)
+    except (TypeError, ValueError):
+        return []
 
 
 @app.get("/api/admin/statistics")
@@ -271,7 +309,13 @@ def admin_statistics(db: Session = Depends(get_db), admin: dict = Depends(requir
         )) or 0
         daily.append({"date": start.date().isoformat(), "count": count})
 
+    paid_orders = db.scalar(select(func.count()).select_from(Order).where(Order.payment_status == "paid")) or 0
+    revenue = db.scalar(select(func.coalesce(func.sum(Order.amount_uzs), 0)).where(Order.payment_status == "paid")) or 0
+    average_check = (Decimal(revenue) / paid_orders) if paid_orders else Decimal("0")
+
     return {
+        "paid_orders": paid_orders, "revenue_uzs": str(revenue),
+        "average_check_uzs": str(average_check.quantize(Decimal("1"))),
         "total_users": total,
         "active_24h": active_today,
         "active_7d": active_7d,
@@ -301,7 +345,12 @@ def update_admin_bot_settings(payload: dict, db: Session = Depends(get_db),
             raise HTTPException(422, "Укажите полную ссылку, например https://example.com/sell")
     if support_username and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", support_username):
         raise HTTPException(422, "Укажите корректный Telegram username (5–32 символа, без @)")
-    values = {"sell_phone_url": sell_url, "support_username": support_username}
+    hero_title = str(payload.get("hero_title", "Технологии ближе")).strip()
+    hero_subtitle = str(payload.get("hero_subtitle", "Выбирай свой следующий смартфон")).strip()
+    announcement_text = str(payload.get("announcement_text", "")).strip()
+    if len(hero_title) > 70 or len(hero_subtitle) > 120 or len(announcement_text) > 180:
+        raise HTTPException(422, "Текст главной страницы слишком длинный")
+    values = {"sell_phone_url": sell_url, "support_username": support_username, "hero_title": hero_title, "hero_subtitle": hero_subtitle, "announcement_text": announcement_text}
     for key, value in values.items():
         row = db.scalar(select(BotSetting).where(BotSetting.key == key))
         if row is None:
