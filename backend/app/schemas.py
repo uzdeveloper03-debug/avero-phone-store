@@ -76,5 +76,6 @@ class ProductUpdate(BaseModel):
     brand: str = Field(min_length=1, max_length=80)
     model: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=5000)
+    specifications: dict[str, str] = Field(default_factory=dict)
     condition: Literal["new", "used"] = "new"
     variants: list[VariantEditIn] = Field(min_length=1, max_length=100)
