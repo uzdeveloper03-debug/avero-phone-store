@@ -232,6 +232,23 @@ SPECS = json.loads(r'''{
     "sim": "nano‑SIM + eSIM (зависит от региональной версии)",
     "extras": "Рамка из нержавеющей стали · матовое стекло"
   },
+  "Apple|iPhone 16 Pro Max": {
+    "chipset": "Apple A18 Pro",
+    "cpu": "6 ядер: 2 производительных + 4 энергоэффективных",
+    "gpu": "6-ядерный Apple GPU",
+    "os": "iOS",
+    "display": "6,9″ · 2868×1320 · 460 ppi",
+    "display_tech": "Super Retina XDR · OLED",
+    "refresh_rate": "ProMotion · адаптивно до 120 Гц",
+    "rear_camera": "48 Мп Fusion основная + 48 Мп сверхширокоугольная + 12 Мп телефото 5×",
+    "front_camera": "12 Мп TrueDepth",
+    "video": "4K Dolby Vision до 120 к/с",
+    "protection": "IP68 · до 6 м / 30 мин",
+    "weight_g": "227",
+    "connectivity": "5G · Wi‑Fi 7 · Bluetooth 5.3 · NFC · USB‑C",
+    "sim": "nano‑SIM + eSIM / Dual eSIM (зависит от региона)",
+    "extras": "Титановая рамка · матовое стекло · Ceramic Shield спереди"
+  },
   "Apple|iPhone 16": {
     "chipset": "Apple A18",
     "cpu": "6 ядер: 2 производительных + 4 энергоэффективных",
