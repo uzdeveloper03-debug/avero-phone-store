@@ -141,6 +141,16 @@ def upgrade():
         .where(products.c.brand == "Xiaomi", products.c.model == "Redmi Note 17")
         .values(description="6.99-inch AMOLED 120 Hz; Snapdragon 6s 4G Gen 2; main camera 50 MP; front camera 16 MP; 7700 mAh battery; 45 W charging; IP65; seeded configurations 6/256 and 8/256 GB.")
     )
+    # Set launch prices just below the verified lowest local offers, not far below the market.
+    iphone14_ids = sa.select(product_ids.c.id).where(product_ids.c.brand == "Apple", product_ids.c.model == "iPhone 14")
+    conn.execute(variants.update().where(variants.c.product_id.in_(iphone14_ids), variants.c.storage_gb == 128).values(price_uzs=7850000))
+    conn.execute(variants.update().where(variants.c.product_id.in_(iphone14_ids), variants.c.storage_gb == 256).values(price_uzs=10050000))
+    redmi17_ids = sa.select(product_ids.c.id).where(product_ids.c.brand == "Xiaomi", product_ids.c.model == "Redmi 17")
+    conn.execute(variants.update().where(variants.c.product_id.in_(redmi17_ids), variants.c.storage_gb == 256, variants.c.ram_gb == 4).values(price_uzs=2730000))
+    conn.execute(variants.update().where(variants.c.product_id.in_(redmi17_ids), variants.c.storage_gb == 128, variants.c.ram_gb == 6).values(price_uzs=2820000))
+    conn.execute(variants.update().where(variants.c.product_id.in_(redmi17_ids), variants.c.storage_gb == 256, variants.c.ram_gb == 6).values(price_uzs=3120000))
+    x8e_price_ids = sa.select(product_ids.c.id).where(product_ids.c.brand == "HONOR", product_ids.c.model == "X8e")
+    conn.execute(variants.update().where(variants.c.product_id.in_(x8e_price_ids), variants.c.storage_gb == 256).values(price_uzs=3920000))
     # Samsung and HONOR color-specific photo galleries.
     conn.execute(
         products.update()
