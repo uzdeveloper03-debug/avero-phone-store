@@ -91,12 +91,14 @@ def upgrade():
         )).scalar_one_or_none()
         if existing is not None:
             continue
-        result = conn.execute(products.insert().values(
+        conn.execute(products.insert().values(
             brand="Apple", model=item["model"], description=item["description"],
             condition="new", image_url=item["photos"][0],
             gallery_images=item["photos"], is_active=True,
         ))
-        product_id = result.inserted_primary_key[0]
+        product_id = conn.execute(sa.select(products.c.id).where(
+            products.c.brand == "Apple", products.c.model == item["model"]
+        )).scalar_one()
         conn.execute(variants.insert(), [
             {
                 "product_id": product_id, "color": color, "storage_gb": storage,
