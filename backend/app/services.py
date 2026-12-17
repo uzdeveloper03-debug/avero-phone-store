@@ -36,6 +36,7 @@ def upsert_telegram_user(db: Session, user: dict):
             first_name=user.get("first_name"),
             last_name=user.get("last_name"),
             language_code=user.get("language_code"),
+            preferred_language=user.get("preferred_language"),
             first_seen_at=now,
             last_seen_at=now,
         )
@@ -45,6 +46,8 @@ def upsert_telegram_user(db: Session, user: dict):
         record.first_name = user.get("first_name")
         record.last_name = user.get("last_name")
         record.language_code = user.get("language_code")
+        if user.get("preferred_language") in {"ru", "uz"}:
+            record.preferred_language = user.get("preferred_language")
         record.last_seen_at = now
     db.commit()
     return record
