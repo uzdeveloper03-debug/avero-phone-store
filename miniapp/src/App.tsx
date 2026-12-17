@@ -336,7 +336,7 @@ export default function App() {
     return (
       <article className="product" key={product.id}>
         <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).slice(0, 1).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img className="gallery-main" src={optimizedImage(url, 420)} alt={`${product.model}`} loading="lazy" decoding="async" /></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div></div>
-        <div className="card-color-list" aria-label="Доступные цвета">{productColors(product).slice(0, 5).map(color => <span key={color} title={color} className="card-color-dot" style={{ backgroundColor: colorHex(color) }} />)}</div>
+        <div className="card-color-list" aria-label="Доступные цвета">{productColors(product).map(color => <span key={color} title={color} className="card-color-dot" style={{ backgroundColor: colorHex(color) }} />)}</div>
         <div className="product-info product-info-compact">
           <h3>{product.brand} {product.model}</h3>
           <strong>{prices.length > 1 ? "от " : ""}{money(startingPrice)}</strong>
