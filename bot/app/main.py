@@ -45,8 +45,8 @@ async def main() -> None:
             response.raise_for_status()
             return response.json()
 
-    CHANNEL_ID = -1005801241145
-    CHANNEL_URL = "https://t.me/averophone"
+    CHANNEL_ID = int(os.getenv("REQUIRED_CHANNEL_ID", "-1005801241145"))
+    CHANNEL_URL = os.getenv("REQUIRED_CHANNEL_URL", "https://t.me/averophone").strip()
 
     async def get_user_language(telegram_id: int) -> str | None:
         try:
@@ -201,14 +201,23 @@ async def main() -> None:
 
     @dp.callback_query(F.data == "sell_phone_not_configured")
     async def sell_phone_not_configured(callback: CallbackQuery) -> None:
-        await callback.answer("Ссылка для продавцов пока настраивается.", show_alert=True)
+        language = await get_user_language(callback.from_user.id) or "ru"
+        await callback.answer(
+            "Sotuvchilar uchun havola sozlanmoqda." if language == "uz" else "Ссылка для продавцов пока настраивается.",
+            show_alert=True,
+        )
 
     @dp.callback_query(F.data == "support_not_configured")
     async def support_not_configured(callback: CallbackQuery) -> None:
-        await callback.answer("Контакт поддержки пока не настроен.", show_alert=True)
+        language = await get_user_language(callback.from_user.id) or "ru"
+        await callback.answer(
+            "Yordam kontakti hali sozlanmagan." if language == "uz" else "Контакт поддержки пока не настроен.",
+            show_alert=True,
+        )
 
     @dp.callback_query(F.data == "show_documentation")
     async def documentation(callback: CallbackQuery) -> None:
+        language = await get_user_language(callback.from_user.id) or "ru"
         await callback.answer()
         try:
             pdf_settings = await api_request("GET", "/api/internal/bot-settings")
@@ -219,14 +228,14 @@ async def main() -> None:
                 chat_id=callback.from_user.id,
                 document=BufferedInputFile(pdf_data, filename="AVERO_Information_for_Customers.pdf"),
                 caption=(
-                    "Информация о магазине AVERO: каталог, оформление покупки и поддержка."
+                    "AVERO do‘koni haqida ma’lumot: katalog, xaridni rasmiylashtirish va yordam." if language == "uz" else "Информация о магазине AVERO: каталог, оформление покупки и поддержка."
                 ),
             )
         except Exception as exc:
             print(f"Documentation PDF generation failed: {type(exc).__name__}")
             await callback.bot.send_message(
                 chat_id=callback.from_user.id,
-                text="Не удалось подготовить PDF. Попробуйте открыть документацию немного позже.",
+                text="PDF tayyorlab bo‘lmadi. Keyinroq qayta urinib ko‘ring." if language == "uz" else "Не удалось подготовить PDF. Попробуйте открыть документацию немного позже.",
             )
 
     @dp.message(F.photo, F.caption.startswith("/setbanner"))
