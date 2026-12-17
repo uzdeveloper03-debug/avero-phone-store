@@ -43,6 +43,20 @@ async def main() -> None:
 
     @dp.message(CommandStart())
     async def start(message: Message) -> None:
+        if message.from_user is not None:
+            try:
+                await api_request(
+                    "POST", "/api/internal/telegram-users",
+                    json={
+                        "id": message.from_user.id,
+                        "username": message.from_user.username,
+                        "first_name": message.from_user.first_name,
+                        "last_name": message.from_user.last_name,
+                        "language_code": message.from_user.language_code,
+                    },
+                )
+            except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+                print(f"Telegram user registration failed: {type(exc).__name__}")
         buttons = []
         if web_app_url.startswith("https://"):
             buttons.append(
