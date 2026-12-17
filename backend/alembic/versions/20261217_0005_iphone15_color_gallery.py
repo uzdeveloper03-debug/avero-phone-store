@@ -47,9 +47,79 @@ def upgrade():
         )
     )
 
+
+    conn = op.get_bind()
+    product_ids = sa.table(
+        "products", sa.column("id", sa.Integer, primary_key=True),
+        sa.column("brand", sa.String), sa.column("model", sa.String),
+    )
+    variants = sa.table(
+        "product_variants", sa.column("product_id", sa.Integer),
+        sa.column("color", sa.String), sa.column("storage_gb", sa.Integer),
+        sa.column("ram_gb", sa.Integer), sa.column("price_uzs", sa.Numeric(14, 2)),
+    )
+    # REDMI 17 global 4G retail configurations: 4/128, 4/256, 6/128 and 6/256.
+    redmi17_id = conn.execute(sa.select(product_ids.c.id).where(
+        product_ids.c.brand == "Xiaomi", product_ids.c.model == "Redmi 17"
+    )).scalar_one()
+    conn.execute(variants.delete().where(variants.c.product_id == redmi17_id))
+    conn.execute(variants.insert(), [
+        {"product_id": redmi17_id, "color": color, "storage_gb": storage,
+         "ram_gb": ram, "price_uzs": price}
+        for color in ("Black", "Deep Blue", "Oak Green")
+        for storage, ram, price in ((128, 4, 2220000), (256, 4, 2350000),
+                                    (128, 6, 2420000), (256, 6, 2590000))
+    ])
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "Xiaomi", products.c.model == "Redmi 17")
+        .values(
+            image_url="https://www.pixmania.com/fr/fr/redmi-17-4g-128-go-noir-661100.html",
+            gallery_images=[
+                "https://imagedelivery.net/JAV112JY973Crznn4xb8Sg/903a8a51-778d-41a1-4f44-a03542b0bf00/public",
+                "https://media.bakuelectronics.az/media/inventImages/Smartfon_Xiaomi_Redmi_17_8GB256GB_Blue_4.webp",
+                "https://xstore.md/images/product/2026/08/xiaomi-redmi-17-4g-6-xstore-md-49.jpg",
+            ],
+            description="6.9″ IPS 120 Гц; MediaTek Helio G91-Ultra; основная камера 50 МП и вспомогательный сенсор; фронтальная 8 МП; аккумулятор 7500 мА·ч; зарядка 45 Вт; IP64; 4G; microSD до 2 ТБ. Глобальные варианты памяти: 4/128, 4/256, 6/128 и 6/256 ГБ."
+        )
+    )
+
+    # Correct Redmi Note 17 finishes and use separate color-specific product photos.
+    conn.execute(
+        variants.update()
+        .where(variants.c.product_id.in_(
+            sa.select(product_ids.c.id).where(
+                product_ids.c.brand == "Xiaomi", product_ids.c.model == "Redmi Note 17"
+            )
+        ), variants.c.color == "Mint Green")
+        .values(color="Sky Teal")
+    )
+    conn.execute(
+        variants.update()
+        .where(variants.c.product_id.in_(
+            sa.select(product_ids.c.id).where(
+                product_ids.c.brand == "Xiaomi", product_ids.c.model == "Redmi Note 17"
+            )
+        ), variants.c.color == "Star Purple")
+        .values(color="Celestial Purple")
+    )
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "Xiaomi", products.c.model == "Redmi Note 17")
+        .values(
+            image_url="https://xstore.md/images/product/2026/09/xiaomi-redmi-note-17-4g-6-xstore-md-34.jpg",
+            gallery_images=[
+                "https://xstore.md/images/product/2026/09/xiaomi-redmi-note-17-4g-6-xstore-md-34.jpg",
+                "https://xstore.md/images/product/2026/09/xiaomi-redmi-note-17-4g-10-xstore-md-6.jpg",
+                "https://www.mobiledokan.com/media/xiaomi-redmi-note-17-celestial-purple-back-side-image.webp",
+            ],
+            description="6.99″ AMOLED 120 Гц; Snapdragon 6s 4G Gen 2; основная камера 50 МП; фронтальная 16 МП; аккумулятор 7700 мА·ч; зарядка 45 Вт; защита IP65; варианты памяти 6/128, 6/256 и 8/256 ГБ. Глобальную региональную версию уточнять при заказе."
+        )
+    )
+
     details = [
-        ("Xiaomi", "Redmi 17", "Экран 6.9″ с частотой 120 Гц; основная камера 50 МП; аккумулятор 7500 мА·ч; быстрая зарядка 45 Вт; 4G; USB-C. Глобальная версия."),
-        ("Xiaomi", "Redmi Note 17", "AMOLED-дисплей с высокой частотой обновления; основная камера 50 МП; фронтальная камера 16 МП; аккумулятор увеличенной ёмкости; быстрая зарядка; 4G/5G зависит от версии. Уточняйте региональную модификацию."),
+        
+        
         ("Samsung", "Galaxy A18", "6.7″ Super AMOLED FHD+ 90 Гц; Exynos, 8-ядерный; камеры 50+5+2 МП; фронтальная 13 МП; аккумулятор 5000 мА·ч; IP64; поддержка NFC зависит от региона."),
         ("Samsung", "Galaxy A17", "6.7″ Super AMOLED FHD+ 90 Гц; основная камера 50 МП с оптической стабилизацией, 5 МП ультраширокая и 2 МП макро; фронтальная 13 МП; аккумулятор 5000 мА·ч; зарядка 25 Вт."),
         ("HONOR", "X9d", "6.79″ AMOLED 120 Гц; Snapdragon 6 Gen 4; основная камера 108 МП; фронтальная 16 МП; аккумулятор 8300 мА·ч; зарядка 66 Вт; усиленная защита корпуса и влаги."),
