@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import re
 from urllib.parse import urlsplit
@@ -8,7 +9,7 @@ import httpx
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401
@@ -92,6 +93,54 @@ def read_bot_settings(db: Session) -> dict[str, str]:
 @app.get("/api/internal/bot-settings")
 def internal_bot_settings(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     return read_bot_settings(db)
+
+
+@app.get("/api/admin/statistics")
+def admin_statistics(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    """Live Telegram audience statistics from users registered through /start or Mini App."""
+    now = datetime.now(timezone.utc)
+    day_ago = now - timedelta(days=1)
+    week_ago = now - timedelta(days=7)
+    month_ago = now - timedelta(days=30)
+
+    total = db.scalar(select(func.count()).select_from(TelegramUser)) or 0
+    active_today = db.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.last_seen_at >= day_ago)) or 0
+    active_7d = db.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.last_seen_at >= week_ago)) or 0
+    new_today = db.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.first_seen_at >= day_ago)) or 0
+    new_7d = db.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.first_seen_at >= week_ago)) or 0
+    new_30d = db.scalar(select(func.count()).select_from(TelegramUser).where(TelegramUser.first_seen_at >= month_ago)) or 0
+
+    language_rows = db.execute(
+        select(TelegramUser.language_code, func.count())
+        .group_by(TelegramUser.language_code)
+        .order_by(func.count().desc())
+    ).all()
+    languages = [
+        {"language": (language or "не указан"), "count": count}
+        for language, count in language_rows
+    ]
+
+    daily = []
+    for offset in range(6, -1, -1):
+        start = (now - timedelta(days=offset)).replace(hour=0, minute=0, second=0, microsecond=0)
+        end = start + timedelta(days=1)
+        count = db.scalar(select(func.count()).select_from(TelegramUser).where(
+            TelegramUser.first_seen_at >= start,
+            TelegramUser.first_seen_at < end,
+        )) or 0
+        daily.append({"date": start.date().isoformat(), "count": count})
+
+    return {
+        "total_users": total,
+        "active_24h": active_today,
+        "active_7d": active_7d,
+        "new_today": new_today,
+        "new_7d": new_7d,
+        "new_30d": new_30d,
+        "languages": languages,
+        "daily_registrations": daily,
+        "updated_at": now.isoformat(),
+    }
 
 
 @app.get("/api/admin/bot-settings")
