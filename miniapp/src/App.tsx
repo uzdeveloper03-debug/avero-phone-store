@@ -169,7 +169,7 @@ export default function App() {
   async function payOrder(orderId: number) {
     try {
       const payment = await api(`/api/orders/${orderId}/tolovgo`, { method: "POST" });
-      if (payment.pay_url) window.open(payment.pay_url, "_blank", "noopener,noreferrer");
+      if (payment.pay_url) webApp?.openLink ? webApp.openLink(payment.pay_url) : window.location.assign(payment.pay_url);
     } catch (error) { setApiError(error instanceof Error ? error.message : "Не удалось открыть оплату"); }
   }
 
