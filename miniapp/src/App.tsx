@@ -8,7 +8,7 @@ import {
 type Variant = { id: number; color: string; storage_gb: number; ram_gb: number; price_uzs: string };
 type Product = {
   id: number; brand: string; model: string; description: string; condition: string;
-  image_url: string | null; is_active?: boolean; variants: Variant[];
+  image_url: string | null; gallery_images?: string[]; is_active?: boolean; variants: Variant[];
 };
 type StoreOrder = {
   id: number; amount_uzs: string; status: string; payment_status: string;
@@ -222,7 +222,7 @@ export default function App() {
 
   const productCard = (product: Product, installment = false) => (
     <article className="product" key={product.id}>
-      <div className="phone-art">{product.image_url ? <img src={product.image_url} alt={product.model} /> : <Smartphone size={62} />}<span>{product.brand}</span></div>
+      <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).map((url, i) => <img src={url} alt={`${product.model} фото ${i + 1}`} key={`${url}-${i}`} />)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div><span>{product.brand}</span></div>
       <div className="product-info">
         <small>{product.brand.toUpperCase()} · {product.condition === "used" ? "Б/У" : "НОВЫЙ"}</small>
         <h3>{product.model}</h3><p>{product.description}</p>
@@ -316,7 +316,7 @@ export default function App() {
     </section>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
-      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2>
+      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{(chosen.gallery_images?.length ? chosen.gallery_images : chosen.image_url ? [chosen.image_url] : []).map((url, i) => <img src={url} alt={`${chosen.model} фото ${i + 1}`} key={`${url}-${i}`} />)}</div>
       <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>
       <label>Вариант</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{chosen.variants.map(v => <option value={v.id} key={v.id}>{v.color} · {v.storage_gb} GB / {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
       <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} /><button className="choose" disabled={busy}>{busy ? "Отправка…" : t.send}</button></form>{notice && <p className="notice">{notice}</p>}
