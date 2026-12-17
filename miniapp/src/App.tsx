@@ -22,7 +22,7 @@ type Application = {
   storage_gb: number; ram_gb: number;
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
-type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void };
+type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
 const API = "https://avero-api-production-776f8545.up.railway.app";
@@ -159,7 +159,7 @@ export default function App() {
       } else {
         const order = await api("/api/orders", { method: "POST", body: JSON.stringify({ variant_id: variantId, name, phone, address }) });
         const payment = await api(`/api/orders/${order.id}/tolovgo`, { method: "POST" });
-        if (payment.pay_url) window.open(payment.pay_url, "_blank", "noopener,noreferrer");
+        if (payment.pay_url) webApp?.openLink ? webApp.openLink(payment.pay_url) : window.location.assign(payment.pay_url);
         setNotice("Заказ создан. Завершите оплату на странице TolovGo. Заказ появится в разделе «Заказы».");
       }
     } catch (error) { setNotice(error instanceof Error ? error.message : "Не удалось отправить"); }
@@ -224,7 +224,7 @@ export default function App() {
 
   const productCard = (product: Product, installment = false) => (
     <article className="product" key={product.id}>
-      <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).map((url, i) => <img src={url} alt={`${product.model} фото ${i + 1}`} key={`${url}-${i}`} />)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div><span>{product.brand}</span></div>
+      <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img src={url} alt={`${product.model} фото ${i + 1}`} loading="lazy" decoding="async" /><span className="photo-watermark">AVERO</span></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div><span>{product.brand}</span></div>
       <div className="product-info">
         <small>{product.brand.toUpperCase()} · {product.condition === "used" ? "Б/У" : "НОВЫЙ"}</small>
         <h3>{product.model}</h3><p>{product.description}</p>
@@ -238,7 +238,7 @@ export default function App() {
 
   const orderCard = (order: StoreOrder, admin = false) => (
     <article className="order-card" key={order.id}>
-      <div className="order-photo">{order.image_url ? <img src={order.image_url} alt={order.model} /> : <Smartphone size={42} />}</div>
+      <div className="order-photo">{order.image_url ? <img src={order.image_url} alt={order.model} loading="lazy" decoding="async" /> : <Smartphone size={42} />}</div>
       <div className="order-main">
         <div className="order-top"><span>ЗАКАЗ #{order.id}</span><span className={`status ${statusClass(order.payment_status)}`}>{order.payment_status === "paid" ? "Оплачен" : "Не оплачен"}</span></div>
         <h3>{order.brand} {order.model}</h3>
@@ -311,14 +311,14 @@ export default function App() {
           <button className="choose" disabled={productSaving}>{productSaving ? "Сохраняем…" : "Добавить в каталог"}</button>
         </form>
         <div className="admin-block-title"><h2>Каталог · {adminProducts.length}</h2></div>
-        <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
+        <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
       {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : `Telegram ID: ${a.telegram_id ?? "не найден"}`} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p>{a.status === "pending" ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
     </section>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
-      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{(chosen.gallery_images?.length ? chosen.gallery_images : chosen.image_url ? [chosen.image_url] : []).map((url, i) => <img src={url} alt={`${chosen.model} фото ${i + 1}`} key={`${url}-${i}`} />)}</div><p className="product-description">{chosen.description}</p>
+      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{(chosen.gallery_images?.length ? chosen.gallery_images : chosen.image_url ? [chosen.image_url] : []).map((url, i) => <div className="gallery-slide detail-slide" key={`${url}-${i}`}><img src={url} alt={`${chosen.model} фото ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} decoding="async" /><span className="photo-watermark">AVERO</span></div>)}</div><p className="product-description">{chosen.description}</p>
       <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>
       <label>Вариант</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{chosen.variants.map(v => <option value={v.id} key={v.id}>{v.color} · {v.storage_gb} GB / {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
       <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} /><button className="choose" disabled={busy}>{busy ? "Отправка…" : t.send}</button></form>{notice && <p className="notice">{notice}</p>}
