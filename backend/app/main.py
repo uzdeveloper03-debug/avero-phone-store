@@ -102,7 +102,7 @@ def admin_products(db: Session = Depends(get_db), admin: dict = Depends(require_
         {
             "id": product.id, "brand": product.brand, "model": product.model,
             "description": product.description, "condition": product.condition,
-            "image_url": product.image_url, "is_active": product.is_active,
+            "image_url": product.image_url, "gallery_images": product.gallery_images or [], "is_active": product.is_active,
             "variants": [
                 {
                     "id": variant.id, "color": variant.color,
