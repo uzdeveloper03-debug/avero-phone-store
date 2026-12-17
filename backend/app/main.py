@@ -1,7 +1,10 @@
 from decimal import Decimal
+import base64
+import secrets
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
-from app.models import Customer, InstallmentApplication, Order, Payment, Product, ProductVariant, TelegramUser
+from app.models import Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_signature
 from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, TelegramUserIn
 from app.security import require_admin, require_telegram_user
@@ -25,6 +28,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def passport_cipher() -> AESGCM:
+    try:
+        key = base64.urlsafe_b64decode(settings.passport_encryption_key.encode("ascii"))
+    except (ValueError, UnicodeEncodeError):
+        key = b""
+    if len(key) != 32:
+        raise HTTPException(503, "Passport document encryption is not configured")
+    return AESGCM(key)
 
 
 @app.on_event("startup")
@@ -241,6 +254,51 @@ def installment(payload: InstallmentIn, db: Session = Depends(get_db),
     return {"id": application.id, "status": application.status, "term_months": 12}
 
 
+@app.post("/api/installment-applications/{application_id}/documents/{side}", status_code=201)
+async def upload_installment_document(
+    application_id: int,
+    side: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    telegram_user: dict = Depends(require_telegram_user),
+):
+    if side not in {"front", "back"}:
+        raise HTTPException(404, "Document side not found")
+    application = db.get(InstallmentApplication, application_id)
+    customer = db.get(Customer, application.customer_id) if application else None
+    if customer is None or customer.telegram_id != int(telegram_user["id"]):
+        raise HTTPException(404, "Application not found")
+    if application.status != "pending":
+        raise HTTPException(409, "Documents can only be changed while the application is pending")
+    if file.content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(415, "Upload a JPG, PNG or WEBP image")
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Each passport image must be 5 MB or smaller")
+    signatures = {
+        "image/jpeg": data.startswith(b"\xff\xd8\xff"),
+        "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
+    }
+    if not signatures.get(file.content_type, False):
+        raise HTTPException(415, "The file content does not match its image type")
+    nonce = secrets.token_bytes(12)
+    aad = f"AVERO:{application_id}:{side}".encode()
+    encrypted = passport_cipher().encrypt(nonce, data, aad)
+    document = db.scalar(select(InstallmentDocument).where(
+        InstallmentDocument.application_id == application_id,
+        InstallmentDocument.side == side,
+    ))
+    if document is None:
+        document = InstallmentDocument(application_id=application_id, side=side)
+        db.add(document)
+    document.mime_type = file.content_type
+    document.nonce = nonce
+    document.ciphertext = encrypted
+    db.commit()
+    return {"uploaded": True, "side": side}
+
+
 def notify_installment_customer(telegram_id: int | None, status: str, down_payment: Decimal | None) -> bool:
     """Send the decision to the customer; never roll back the admin decision if Telegram is unavailable."""
     if not telegram_id or not settings.bot_token:
@@ -285,6 +343,12 @@ def decision(application_id: int, payload: ApplicationDecision, db: Session = De
         application.status,
         application.down_payment_uzs,
     )
+    # Retain passport images only until the admin has made a decision.
+    for document in db.scalars(select(InstallmentDocument).where(
+        InstallmentDocument.application_id == application.id
+    )).all():
+        db.delete(document)
+    db.commit()
     return {"id": application.id, "status": application.status,
             "down_payment_uzs": str(application.down_payment_uzs)
             if application.down_payment_uzs else None,
@@ -313,6 +377,37 @@ def admin_orders(db: Session = Depends(get_db), admin: dict = Depends(require_ad
         }
         for order, customer, variant, product in rows
     ]
+
+
+@app.get("/api/admin/installment-applications/{application_id}/documents/{side}")
+def download_installment_document(
+    application_id: int,
+    side: str,
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    if side not in {"front", "back"}:
+        raise HTTPException(404, "Document side not found")
+    document = db.scalar(select(InstallmentDocument).where(
+        InstallmentDocument.application_id == application_id,
+        InstallmentDocument.side == side,
+    ))
+    if document is None:
+        raise HTTPException(404, "Passport image not found")
+    aad = f"AVERO:{application_id}:{side}".encode()
+    try:
+        plain = passport_cipher().decrypt(document.nonce, document.ciphertext, aad)
+    except Exception as exc:
+        raise HTTPException(500, "Could not decrypt passport image") from exc
+    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(document.mime_type, "img")
+    return Response(
+        content=plain,
+        media_type=document.mime_type,
+        headers={
+            "Content-Disposition": f"attachment; filename=AVERO-passport-{application_id}-{side}.{extension}",
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/api/admin/installment-applications")
@@ -345,6 +440,12 @@ def admin_applications(db: Session = Depends(get_db), admin: dict = Depends(requ
             ),
             "status": application.status,
             "admin_note": application.admin_note,
+            "passport_front_uploaded": db.scalar(select(InstallmentDocument.id).where(
+                InstallmentDocument.application_id == application.id, InstallmentDocument.side == "front"
+            ).limit(1)) is not None,
+            "passport_back_uploaded": db.scalar(select(InstallmentDocument.id).where(
+                InstallmentDocument.application_id == application.id, InstallmentDocument.side == "back"
+            ).limit(1)) is not None,
         }
         for application, customer, variant, telegram_user, product in rows
     ]

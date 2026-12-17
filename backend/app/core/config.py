@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     public_api_url: str = ""
     webapp_url: str = ""
     support_url: str = ""
+    passport_encryption_key: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
