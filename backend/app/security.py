@@ -34,6 +34,8 @@ def validate_telegram_init_data(init_data: str, max_age_seconds: int = 86400) ->
 
 
 def require_telegram_user(x_telegram_init_data: str = Header(default="")) -> dict:
+    if get_settings().app_env != "production":
+        return {"id": 0, "is_dev": True}
     if not x_telegram_init_data:
         raise HTTPException(401, "Open AVERO inside Telegram to continue")
     return validate_telegram_init_data(x_telegram_init_data)
