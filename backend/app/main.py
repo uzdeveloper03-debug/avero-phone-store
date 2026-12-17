@@ -84,13 +84,15 @@ def ensure_missing_iphone_pro_models():
     """Create or correct iPhone Pro variants with explicit Uzbekistan retail reference prices."""
     from app.db import SessionLocal
 
-    # Reference prices in UZS, checked against iSpace Uzbekistan listings (December 2026).
-    # Never infer a storage price from the nearest capacity: every supported capacity is explicit.
+    # AVERO retail prices in UZS: target is 100,000-200,000 below comparable local market offers.
+    # Each storage tier is explicit; never infer a price from a neighboring capacity.
+    # Market checks: OpenShop, Onoff, DNS, Uzum, Olcha, Mediapark, Chakana and iSpace (Dec 17, 2026).
+    # Listings marked used/refurbished (including Macbro Verified A/B/C) are excluded.
     models_to_add = [
         {
             "model": "iPhone 16 Pro",
             "colors": ["Black Titanium", "White Titanium", "Natural Titanium", "Desert Titanium"],
-            "prices": {128: 15500000, 256: 16500000, 512: 21599000, 1024: 25299000},
+            "prices": {128: 13149000, 256: 14301000, 512: 15402000, 1024: 21260000},
             "storage": [128, 256, 512, 1024], "display": "6.3 дюйма, 2622 × 1206",
             "chipset": "Apple A18 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП Fusion + 48 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
@@ -99,7 +101,7 @@ def ensure_missing_iphone_pro_models():
         {
             "model": "iPhone 15 Pro",
             "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
-            "prices": {128: 16740000, 256: 18440000, 512: 21440000, 1024: 24960000},
+            "prices": {128: 12416000, 256: 12040000, 512: 16186000, 1024: 24810000},
             "storage": [128, 256, 512, 1024], "display": "6.1 дюйма, 2556 × 1179",
             "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 3× оптический зум",
@@ -108,7 +110,7 @@ def ensure_missing_iphone_pro_models():
         {
             "model": "iPhone 15 Pro Max",
             "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
-            "prices": {256: 20990000, 512: 22990000, 1024: 27440000},
+            "prices": {256: 14929000, 512: 19161000, 1024: 18245000},
             "storage": [256, 512, 1024], "display": "6.7 дюйма, 2796 × 1290",
             "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
