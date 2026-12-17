@@ -12,7 +12,7 @@ def upgrade():
     conn = op.get_bind()
     products = sa.table(
         "products",
-        sa.column("id", sa.Integer, primary_key=True),
+        sa.column("id", sa.Integer),
         sa.column("brand", sa.String),
         sa.column("model", sa.String),
         sa.column("description", sa.Text),
@@ -23,7 +23,7 @@ def upgrade():
     )
     variants = sa.table(
         "product_variants",
-        sa.column("id", sa.Integer, primary_key=True),
+        sa.column("id", sa.Integer),
         sa.column("product_id", sa.Integer),
         sa.column("color", sa.String),
         sa.column("storage_gb", sa.Integer),
