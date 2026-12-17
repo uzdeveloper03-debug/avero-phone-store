@@ -1,23 +1,78 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models import Customer,InstallmentApplication,Order,Product,ProductVariant
-def list_products(db:Session): return db.scalars(select(Product).where(Product.is_active.is_(True))).all()
-def create_product(db:Session,payload):
- p=Product(brand=payload.brand,model=payload.model,description=payload.description,condition=payload.condition,image_url=payload.image_url);p.variants=[ProductVariant(**v.model_dump()) for v in payload.variants];db.add(p);db.commit();db.refresh(p);return p
-def customer_for(db,name,phone,address):
- c=db.scalar(select(Customer).where(Customer.phone==phone))
- if c is None:c=Customer(name=name,phone=phone,address=address);db.add(c);db.flush()
- else:c.name=name;c.address=address
- return c
-def create_order(db,variant_id,name,phone,address):
- v=db.get(ProductVariant,variant_id)
- if v is None:return None
- c=customer_for(db,name,phone,address);o=Order(customer_id=c.id,variant_id=v.id,amount_uzs=v.price_uzs);db.add(o);db.commit();db.refresh(o);return o
-def create_application(db,variant_id,name,phone,address):
- if db.get(ProductVariant,variant_id) is None:return None
- c=customer_for(db,name,phone,address);a=InstallmentApplication(customer_id=c.id,variant_id=variant_id);db.add(a);db.commit();db.refresh(a);return a
-def decide_application(db,application_id,status,down_payment,note):
- a=db.get(InstallmentApplication,application_id)
- if a is None:return None
- if status=="approved" and (down_payment is None or down_payment<=0):raise ValueError("Approval requires positive down payment")
- a.status=status;a.down_payment_uzs=down_payment if status=="approved" else None;a.admin_note=note;db.commit();db.refresh(a);return a
+
+
+def list_products(db: Session, include_inactive: bool = False):
+    query = select(Product)
+    if not include_inactive:
+        query = query.where(Product.is_active.is_(True))
+    return db.scalars(query.order_by(Product.id.desc())).all()
+
+
+def create_product(db: Session, payload):
+    product = Product(
+        brand=payload.brand, model=payload.model, description=payload.description,
+        condition=payload.condition, image_url=payload.image_url,
+    )
+    product.variants = [ProductVariant(**variant.model_dump()) for variant in payload.variants]
+    db.add(product)
+    db.commit()
+    db.refresh(product)
+    return product
+
+
+def customer_for(db, name, phone, address, telegram_id=None):
+    customer = None
+    if telegram_id is not None:
+        customer = db.scalar(select(Customer).where(Customer.telegram_id == telegram_id))
+    if customer is None:
+        customer = db.scalar(select(Customer).where(Customer.phone == phone))
+    if customer is None:
+        customer = Customer(name=name, phone=phone, address=address, telegram_id=telegram_id)
+        db.add(customer)
+        db.flush()
+    else:
+        customer.name = name
+        customer.phone = phone
+        customer.address = address
+        if telegram_id is not None:
+            customer.telegram_id = telegram_id
+    return customer
+
+
+def create_order(db, variant_id, name, phone, address, telegram_id=None):
+    variant = db.get(ProductVariant, variant_id)
+    if variant is None:
+        return None
+    customer = customer_for(db, name, phone, address, telegram_id)
+    order = Order(customer_id=customer.id, variant_id=variant.id, amount_uzs=variant.price_uzs)
+    db.add(order)
+    db.commit()
+    db.refresh(order)
+    return order
+
+
+def create_application(db, variant_id, name, phone, address, telegram_id=None):
+    if db.get(ProductVariant, variant_id) is None:
+        return None
+    customer = customer_for(db, name, phone, address, telegram_id)
+    application = InstallmentApplication(customer_id=customer.id, variant_id=variant_id)
+    db.add(application)
+    db.commit()
+    db.refresh(application)
+    return application
+
+
+def decide_application(db, application_id, status, down_payment, note):
+    application = db.get(InstallmentApplication, application_id)
+    if application is None:
+        return None
+    if status == "approved" and (down_payment is None or down_payment <= 0):
+        raise ValueError("Approval requires positive down payment")
+    application.status = status
+    application.down_payment_uzs = down_payment if status == "approved" else None
+    application.admin_note = note
+    db.commit()
+    db.refresh(application)
+    return application
