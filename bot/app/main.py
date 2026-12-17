@@ -4,7 +4,9 @@ import os
 import httpx
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+
+from app.documents import build_project_profile_pdf
 
 
 def get_admin_ids() -> set[int]:
@@ -63,6 +65,7 @@ async def main() -> None:
                 [InlineKeyboardButton(text="Магазин", web_app=WebAppInfo(url=web_app_url))]
             )
         buttons.append([InlineKeyboardButton(text="Поддержка", url=support_url)])
+        buttons.append([InlineKeyboardButton(text="Документация", callback_data="show_documentation")])
         markup = InlineKeyboardMarkup(inline_keyboard=buttons)
         try:
             if not api_url:
@@ -82,6 +85,27 @@ async def main() -> None:
             await message.answer(
                 "Приветственный баннер пока не загружен. Администратор может отправить его с подписью /setbanner.",
                 reply_markup=markup,
+            )
+
+
+    @dp.callback_query(F.data == "show_documentation")
+    async def documentation(callback: CallbackQuery) -> None:
+        await callback.answer()
+        try:
+            pdf_data = await build_project_profile_pdf(support_url=support_url)
+            await callback.bot.send_document(
+                chat_id=callback.from_user.id,
+                document=BufferedInputFile(pdf_data, filename="AVERO_Project_Profile.pdf"),
+                caption=(
+                    "Информационный профиль проекта AVERO. "
+                    "Документ не является свидетельством о регистрации ООО."
+                ),
+            )
+        except Exception as exc:
+            print(f"Documentation PDF generation failed: {type(exc).__name__}")
+            await callback.bot.send_message(
+                chat_id=callback.from_user.id,
+                text="Не удалось подготовить PDF. Попробуйте открыть документацию немного позже.",
             )
 
     @dp.message(F.photo, F.caption.startswith("/setbanner"))
