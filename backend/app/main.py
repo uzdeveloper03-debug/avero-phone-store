@@ -185,8 +185,8 @@ async def admin_upload_product_photo(
     if len(data) > 8 * 1024 * 1024:
         raise HTTPException(413, "Максимальный размер фото — 8 МБ")
     signatures = {
-        "image/jpeg": data.startswith(b"\\xff\\xd8\\xff"),
-        "image/png": data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/jpeg": data[:3] == bytes([0xFF, 0xD8, 0xFF]),
+        "image/png": data[:8] == bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
         "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
     }
     if not signatures.get(file.content_type, False):
@@ -194,7 +194,8 @@ async def admin_upload_product_photo(
     photo = ProductPhoto(product_id=product.id, mime_type=file.content_type, data=data)
     db.add(photo)
     db.flush()
-    photo_base = settings.public_api_url.rstrip("/") or "https://avero-api-production-776f8545.up.railway.app"\n    photo_url = f"{photo_base}/api/product-photos/{photo.id}"
+    photo_base = settings.public_api_url.rstrip("/") or "https://avero-api-production-776f8545.up.railway.app"
+    photo_url = f"{photo_base}/api/product-photos/{photo.id}"
     if slot == "main":
         product.image_url = photo_url
         product.gallery_images = [photo_url]
@@ -405,8 +406,8 @@ async def upload_installment_document(
     if len(data) > 5 * 1024 * 1024:
         raise HTTPException(413, "Each passport image must be 5 MB or smaller")
     signatures = {
-        "image/jpeg": data.startswith(b"\xff\xd8\xff"),
-        "image/png": data.startswith(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg": data[:3] == bytes([0xFF, 0xD8, 0xFF]),
+        "image/png": data[:8] == bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
         "image/webp": len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
     }
     if not signatures.get(file.content_type, False):
