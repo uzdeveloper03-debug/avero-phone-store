@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
@@ -8,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
-from app.models import Customer, InstallmentApplication, Order, Payment, Product, ProductVariant
+from app.models import Customer, InstallmentApplication, Order, Payment, Product, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_signature
 from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, TelegramUserIn
 from app.security import require_admin, require_telegram_user
@@ -146,9 +147,15 @@ def order(payload: CheckoutIn, db: Session = Depends(get_db),
 
 
 @app.post("/api/orders/{order_id}/tolovgo", status_code=201)
-def start_tolovgo_payment(order_id: int, db: Session = Depends(get_db)):
+def start_tolovgo_payment(
+    order_id: int, db: Session = Depends(get_db),
+    telegram_user: dict = Depends(require_telegram_user),
+):
     order_record = db.get(Order, order_id)
     if order_record is None:
+        raise HTTPException(404, "Order not found")
+    customer = db.get(Customer, order_record.customer_id)
+    if customer is None or customer.telegram_id != int(telegram_user["id"]):
         raise HTTPException(404, "Order not found")
     if order_record.payment_status == "paid":
         raise HTTPException(409, "Order is already paid")
@@ -171,9 +178,15 @@ def start_tolovgo_payment(order_id: int, db: Session = Depends(get_db)):
 
 
 @app.get("/api/orders/{order_id}/payment")
-def order_payment_status(order_id: int, db: Session = Depends(get_db)):
+def order_payment_status(
+    order_id: int, db: Session = Depends(get_db),
+    telegram_user: dict = Depends(require_telegram_user),
+):
     order_record = db.get(Order, order_id)
     if order_record is None:
+        raise HTTPException(404, "Order not found")
+    customer = db.get(Customer, order_record.customer_id)
+    if customer is None or customer.telegram_id != int(telegram_user["id"]):
         raise HTTPException(404, "Order not found")
     payment = db.scalar(select(Payment).where(Payment.order_id == order_id)
                         .order_by(Payment.id.desc()))
@@ -228,6 +241,33 @@ def installment(payload: InstallmentIn, db: Session = Depends(get_db),
     return {"id": application.id, "status": application.status, "term_months": 12}
 
 
+def notify_installment_customer(telegram_id: int | None, status: str, down_payment: Decimal | None) -> bool:
+    """Send the decision to the customer; never roll back the admin decision if Telegram is unavailable."""
+    if not telegram_id or not settings.bot_token:
+        return False
+    if status == "approved":
+        amount = f"{int(down_payment):,}".replace(",", " ")
+        message = (
+            "🎉 Ваша заявка AVERO на рассрочку одобрена!\\n"
+            f"Первоначальный взнос: {amount} сум.\\n"
+            "Срок рассрочки: 12 месяцев. Свяжитесь с администратором для оформления договора."
+        )
+    else:
+        message = (
+            "По вашей заявке AVERO на рассрочку принято решение: отказ.\\n"
+            "Если у вас есть вопросы, свяжитесь с поддержкой магазина."
+        )
+    try:
+        response = httpx.post(
+            f"https://api.telegram.org/bot{settings.bot_token}/sendMessage",
+            json={"chat_id": telegram_id, "text": message}, timeout=10,
+        )
+        response.raise_for_status()
+        return bool(response.json().get("ok"))
+    except (httpx.HTTPError, ValueError):
+        return False
+
+
 @app.post("/api/admin/installment-applications/{application_id}/decision")
 def decision(application_id: int, payload: ApplicationDecision, db: Session = Depends(get_db),
              admin: dict = Depends(require_admin)):
@@ -239,9 +279,16 @@ def decision(application_id: int, payload: ApplicationDecision, db: Session = De
         raise HTTPException(422, str(exc)) from exc
     if application is None:
         raise HTTPException(404, "Application not found")
+    customer = db.get(Customer, application.customer_id)
+    notification_sent = notify_installment_customer(
+        customer.telegram_id if customer else None,
+        application.status,
+        application.down_payment_uzs,
+    )
     return {"id": application.id, "status": application.status,
             "down_payment_uzs": str(application.down_payment_uzs)
-            if application.down_payment_uzs else None}
+            if application.down_payment_uzs else None,
+            "notification_sent": notification_sent}
 
 
 @app.get("/api/admin/orders")
@@ -271,9 +318,11 @@ def admin_orders(db: Session = Depends(get_db), admin: dict = Depends(require_ad
 @app.get("/api/admin/installment-applications")
 def admin_applications(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
     rows = db.execute(
-        select(InstallmentApplication, Customer, ProductVariant)
+        select(InstallmentApplication, Customer, ProductVariant, TelegramUser, Product)
         .join(Customer, InstallmentApplication.customer_id == Customer.id)
         .join(ProductVariant, InstallmentApplication.variant_id == ProductVariant.id)
+        .join(Product, ProductVariant.product_id == Product.id)
+        .outerjoin(TelegramUser, TelegramUser.telegram_id == Customer.telegram_id)
         .order_by(InstallmentApplication.id.desc())
         .limit(50)
     ).all()
@@ -282,6 +331,12 @@ def admin_applications(db: Session = Depends(get_db), admin: dict = Depends(requ
             "id": application.id,
             "customer": customer.name,
             "phone": customer.phone,
+            "username": telegram_user.username if telegram_user else None,
+            "telegram_id": customer.telegram_id,
+            "product": f"{product.brand} {product.model}",
+            "color": variant.color,
+            "storage_gb": variant.storage_gb,
+            "ram_gb": variant.ram_gb,
             "address": customer.address,
             "variant_id": variant.id,
             "term_months": application.term_months,
@@ -291,7 +346,7 @@ def admin_applications(db: Session = Depends(get_db), admin: dict = Depends(requ
             "status": application.status,
             "admin_note": application.admin_note,
         }
-        for application, customer, variant in rows
+        for application, customer, variant, telegram_user, product in rows
     ]
 
 
