@@ -238,3 +238,101 @@
   border:1px solid #ffffff75;
   box-shadow:inset 0 0 0 1px #00000020;
 }
+
+
+/* AVERO neon flagship visual refresh */
+:root{color-scheme:dark;--a-blue:#28a8ff;--a-violet:#9564ff;--a-cyan:#55d9ff;--a-ink:#070b16}
+html{background:#070b16}
+body{
+  color:#f7f8ff;
+  background:
+    radial-gradient(ellipse at 8% 8%,#123b83aa 0,transparent 30%),
+    radial-gradient(ellipse at 92% 20%,#5522a866 0,transparent 29%),
+    radial-gradient(ellipse at 50% 85%,#0c397055 0,transparent 38%),
+    #070b16;
+}
+.shell{position:relative;isolation:isolate}
+.shell:before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.42;
+  background:linear-gradient(115deg,transparent 0 44%,#1a6dff0b 50%,transparent 57%),
+    radial-gradient(circle at 50% 0,#316fff16,transparent 50%);
+}
+.brand{letter-spacing:4px;text-shadow:0 0 18px #62b8ff65}
+.logo{border-radius:11px;background:linear-gradient(135deg,#d7eaff,#5b8dff 42%,#7d4bff);color:#08101e;box-shadow:0 0 14px #398dff99,0 0 34px #744cff55}
+.lang{border-color:#4d66a0;background:linear-gradient(135deg,#121d36,#17152c);box-shadow:0 0 18px #315eff25}
+.search{border-color:#344c7d;background:linear-gradient(110deg,#101a2eeb,#17152ceb);box-shadow:inset 0 0 18px #347dff12,0 0 22px #246cff20}
+.search:focus-within{border-color:#5caeff;box-shadow:0 0 0 2px #4a9fff24,0 0 24px #398cff55}
+.hero{
+  min-height:254px;margin:24px 0 22px;padding:27px 22px 24px;
+  border:1px solid #477bd8;border-radius:25px;
+  background:
+    radial-gradient(ellipse at 83% 25%,#784dff70 0,transparent 33%),
+    radial-gradient(ellipse at 67% 100%,#008eff66 0,transparent 42%),
+    linear-gradient(120deg,#080f22 0%,#111b39 48%,#15102d 100%);
+  box-shadow:inset 0 0 34px #387dff20,0 0 0 1px #9e7dff12,0 12px 35px #0008,0 0 36px #236cff40;
+}
+.hero:before,.hero:after{content:"";position:absolute;pointer-events:none;border-radius:50%;filter:blur(1px)}
+.hero:before{width:250px;height:250px;right:-100px;top:-120px;border:1px solid #55c8ff88;box-shadow:0 0 12px #3a9dff, inset 0 0 22px #805aff44}
+.hero:after{width:190px;height:190px;right:-55px;bottom:-145px;border:1px solid #a66cff99;box-shadow:0 0 24px #754dff}
+.hero h1{font-size:clamp(30px,7vw,43px);text-shadow:0 3px 22px #0009}
+.hero h1 span{background:linear-gradient(90deg,#fff 0%,#9adfff 34%,#b99aff 75%,#fff 100%);background-clip:text;filter:drop-shadow(0 0 12px #668cff77)}
+.hero p{color:#d5def4;max-width:250px}
+.eyebrow,.page-heading>small,.section-title small{color:#72cfff;text-shadow:0 0 12px #328cff88}
+.hero-foot{color:#b8dfff;text-shadow:0 0 12px #319bff}
+.orb1{width:180px;height:180px;right:-20px;top:10px;background:radial-gradient(circle at 30% 30%,#d4baff,#7c6cff 32%,#315fca 58%,transparent 72%);filter:blur(2px);opacity:.52;box-shadow:0 0 50px #4c76ff88}
+.orb2{width:150px;height:100px;right:50px;bottom:-55px;background:#1a9fff;filter:blur(38px);opacity:.6}
+.categories button{border-color:#30446b;background:linear-gradient(135deg,#101a2e,#17152b);box-shadow:inset 0 0 12px #448cff0d}
+.categories button.active,.admin-tabs button.active{background:linear-gradient(105deg,#7254f5,#247fdc 58%,#21b5ed);box-shadow:0 0 16px #5578ff66,0 0 30px #326cff30}
+.section-title h2{letter-spacing:-.3px}
+.section-title>span{color:#a8b7d7}
+.product{
+  border:1px solid #354a78;border-radius:19px;
+  background:linear-gradient(145deg,#151e32 0%,#101626 58%,#17142b 100%);
+  box-shadow:inset 0 1px #ffffff0d,0 8px 22px #0007,0 0 18px #2859a51c;
+  transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;
+}
+.product:active{transform:scale(.985);border-color:#8c75ff;box-shadow:0 0 22px #426dff66}
+.phone-art{background:radial-gradient(ellipse at 50% 40%,#293e68 0,#18233d 50%,#101626 100%)!important}
+.phone-gallery .gallery-slide,.detail-gallery .detail-slide{
+  background:radial-gradient(ellipse at 50% 40%,#f7f8fc 0,#e9edf5 70%,#dce4f2 100%)!important;
+  border:1px solid #9ab8e855;
+  box-shadow:0 0 0 1px #73aaff15,0 8px 22px #0005,0 0 18px #397bff25;
+}
+.card-color-list{background:#111a2d!important}
+.product-info-compact{background:linear-gradient(145deg,#151e32,#111626)}
+.product-info-compact h3{color:#f6f8ff}
+.product-info-compact strong{color:#c5e7ff;text-shadow:0 0 12px #3a9fff55}
+.choose,.pay-button{
+  background:linear-gradient(105deg,#7254f5 0%,#397fe9 52%,#20b6e9 100%);
+  box-shadow:0 5px 18px #326cff55,inset 0 1px #ffffff55;
+}
+.choose:active,.pay-button:active{filter:brightness(1.16);transform:translateY(1px)}
+nav{
+  background:linear-gradient(100deg,#090f1df2,#12152bf5 55%,#100d20f5);
+  border-top:1px solid #39548b;box-shadow:0 -8px 28px #0008,0 0 24px #236aff26;
+}
+nav button.selected{color:#8ddaff;text-shadow:0 0 14px #3f9dff;filter:drop-shadow(0 0 7px #4b8cff66)}
+nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
+.checkout{
+  background:radial-gradient(ellipse at 90% 0,#392b6b55,transparent 38%),linear-gradient(145deg,#151e33,#101626 72%,#171329);
+  border-color:#536da8;box-shadow:0 24px 80px #000c,0 0 34px #396eff35,inset 0 1px #ffffff12;
+}
+.checkout>small{color:#80d8ff}
+.checkout select,.checkout form input,.checkout form textarea{
+  background:#0b1221;border-color:#3b527d;box-shadow:inset 0 0 12px #397dff10
+}
+.mode-switch button.active{background:linear-gradient(105deg,#7254f5,#247fdc 60%,#20b6e9);box-shadow:0 0 18px #477aff55}
+.detail-color-swatches button.active{border-color:#74d5ff;background:linear-gradient(110deg,#39335d,#164b76);box-shadow:0 0 0 2px #65bfff30,0 0 18px #398dff66}
+.page-heading h1{color:#f8f9ff;text-shadow:0 0 18px #5a8cff30}
+.page-heading p{color:#b8c6e1}
+.order-card,.application-card,.admin-form,.admin-stats>div,.admin-shortcuts button{
+  border-color:#344a75;background:linear-gradient(145deg,#172239,#111827 70%,#17142a);
+  box-shadow:inset 0 1px #ffffff0a,0 8px 20px #0004;
+}
+.admin-tabs button{border-color:#34476e;background:#121b2d}
+.admin-form input,.admin-form select,.down-payment,.admin-order-control select{border-color:#3a527c;background:#0c1423}
+.inline-success{background:#102f36;border-color:#27778a;color:#a6eaff}
+.retry,.refresh-button{border-color:#4c69a0;background:linear-gradient(120deg,#172b4a,#211a42);color:#bfe7ff}
+@keyframes averoglow{0%,100%{box-shadow:0 0 18px #286dff22}50%{box-shadow:0 0 28px #286dff45}}
+.hero{animation:averoglow 5s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.hero{animation:none}.product{transition:none}}
