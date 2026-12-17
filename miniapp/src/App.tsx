@@ -18,6 +18,8 @@ type StoreOrder = {
 type AdminOrder = StoreOrder & { customer: string; phone: string; address: string; variant_id: number };
 type Application = {
   id: number; customer: string; phone: string; address: string; variant_id: number;
+  username: string | null; telegram_id: number | null; product: string; color: string;
+  storage_gb: number; ram_gb: number;
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void };
@@ -182,10 +184,10 @@ export default function App() {
     const amount = Number(downPayments[id] || 0);
     if (status === "approved" && amount <= 0) { setAdminError("Укажи первоначальный взнос для одобрения."); return; }
     try {
-      await api(`/api/admin/installment-applications/${id}/decision`, {
+      const result = await api(`/api/admin/installment-applications/${id}/decision`, {
         method: "POST", body: JSON.stringify({ status, down_payment_uzs: status === "approved" ? amount : null, admin_note: "" })
       });
-      setAdminNotice(`Заявка #${id}: решение сохранено`); await loadAdmin();
+      setAdminNotice(result.notification_sent ? `Заявка #${id}: решение сохранено, уведомление отправлено клиенту.` : `Заявка #${id}: решение сохранено, но Telegram не доставил уведомление. Проверьте, что клиент запускал бота.`); await loadAdmin();
     } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось сохранить решение"); }
   }
 
@@ -312,7 +314,7 @@ export default function App() {
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
-      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.phone} · Вариант товара #{a.variant_id} · {a.term_months} месяцев</p><p>{a.address}</p>{a.status === "pending" ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
+      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : `Telegram ID: ${a.telegram_id ?? "не найден"}`} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p>{a.status === "pending" ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
     </section>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
