@@ -23,7 +23,7 @@ type Application = {
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
-const API = "https://avero-phone-store-production.up.railway.app";
+const API = "https://avero-api-production-776f8545.up.railway.app";
 const ADMIN_TELEGRAM_ID = 8439040735;
 const money = (value: string | number) => new Intl.NumberFormat("ru-RU").format(Number(value || 0)) + " сум";
 const statusLabels: Record<string, string> = {
