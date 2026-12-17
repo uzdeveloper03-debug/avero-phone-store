@@ -143,7 +143,8 @@ async def admin_broadcast(
     sent = failed = blocked = 0
     failures = []
     timeout = httpx.Timeout(25.0, connect=10.0)
-    with httpx.Client(timeout=timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        reusable_file_id = None
         for telegram_id in recipients:
             data = {"chat_id": str(telegram_id)}
             if method == "sendMessage":
@@ -154,19 +155,26 @@ async def admin_broadcast(
                 import json
                 data["reply_markup"] = json.dumps(keyboard, ensure_ascii=False)
             try:
-                if field:
-                    response = client.post(
+                if field and reusable_file_id:
+                    data[field] = reusable_file_id
+                    response = await client.post(
+                        f"https://api.telegram.org/bot{settings.bot_token}/{method}", json=data
+                    )
+                elif field:
+                    response = await client.post(
                         f"https://api.telegram.org/bot{settings.bot_token}/{method}",
                         data=data,
                         files={field: (file.filename or "broadcast", payload, mime)},
                     )
                 else:
-                    response = client.post(
+                    response = await client.post(
                         f"https://api.telegram.org/bot{settings.bot_token}/{method}", json=data
                     )
                 result = response.json()
                 if response.is_success and result.get("ok"):
                     sent += 1
+                    if field and not reusable_file_id:
+                        reusable_file_id = (result.get("result") or {}).get(field, {}).get("file_id")
                 else:
                     failed += 1
                     description = str(result.get("description") or "Telegram API error")
