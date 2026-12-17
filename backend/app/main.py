@@ -81,29 +81,34 @@ def ensure_iphone_17_pro_max_colors():
 
 @app.on_event("startup")
 def ensure_missing_iphone_pro_models():
-    """Idempotently add missing iPhone Pro catalogue entries using current base-model prices."""
+    """Create or correct iPhone Pro variants with explicit Uzbekistan retail reference prices."""
     from app.db import SessionLocal
 
+    # Reference prices in UZS, checked against iSpace Uzbekistan listings (December 2026).
+    # Never infer a storage price from the nearest capacity: every supported capacity is explicit.
     models_to_add = [
         {
-            "base": "iPhone 16", "model": "iPhone 16 Pro", "factor": Decimal("1.30"),
+            "model": "iPhone 16 Pro",
             "colors": ["Black Titanium", "White Titanium", "Natural Titanium", "Desert Titanium"],
+            "prices": {128: 15500000, 256: 16500000, 512: 21599000, 1024: 25299000},
             "storage": [128, 256, 512, 1024], "display": "6.3 дюйма, 2622 × 1206",
             "chipset": "Apple A18 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП Fusion + 48 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
             "battery_mah": "3582", "weight_g": "199",
         },
         {
-            "base": "iPhone 15", "model": "iPhone 15 Pro", "factor": Decimal("1.30"),
+            "model": "iPhone 15 Pro",
             "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
+            "prices": {128: 16740000, 256: 18440000, 512: 21440000, 1024: 24960000},
             "storage": [128, 256, 512, 1024], "display": "6.1 дюйма, 2556 × 1179",
             "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 3× оптический зум",
             "battery_mah": "3274", "weight_g": "187",
         },
         {
-            "base": "iPhone 15", "model": "iPhone 15 Pro Max", "factor": Decimal("1.45"),
+            "model": "iPhone 15 Pro Max",
             "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
+            "prices": {256: 20990000, 512: 22990000, 1024: 27440000},
             "storage": [256, 512, 1024], "display": "6.7 дюйма, 2796 × 1290",
             "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
@@ -125,37 +130,44 @@ def ensure_missing_iphone_pro_models():
     with SessionLocal() as db:
         existing = db.scalars(select(Product)).all()
         for spec in models_to_add:
-            if any(p.brand.lower() == "apple" and p.model.strip().lower() == spec["model"].lower() for p in existing):
-                continue
-            base = next((p for p in existing if p.brand.lower() == "apple" and p.model.strip().lower() == spec["base"].lower()), None)
-            if base is None or not base.variants:
-                continue
-            base_prices = {}
-            for variant in base.variants:
-                base_prices.setdefault(variant.storage_gb, variant.price_uzs)
-            variants = []
-            for storage in spec["storage"]:
-                source_price = base_prices.get(storage)
-                if source_price is None:
-                    nearest = min(base_prices, key=lambda size: abs(size - storage))
-                    source_price = base_prices[nearest]
-                price = (Decimal(str(source_price)) * spec["factor"]).quantize(Decimal("1"))
-                for color in spec["colors"]:
-                    variants.append(ProductVariant(
-                        color=color, storage_gb=storage, ram_gb=8, price_uzs=price,
-                    ))
-            specs = {
+            product = next((
+                p for p in existing
+                if p.brand.lower() == "apple" and p.model.strip().lower() == spec["model"].lower()
+            ), None)
+            if product is None:
+                product = Product(
+                    brand="Apple", model=spec["model"],
+                    description=f'{spec["model"]} — смартфон Apple с чипом {spec["chipset"]}, дисплеем ProMotion 120 Гц и профессиональной системой камер.',
+                    specifications={}, condition="new", is_active=True,
+                    gallery_images=[], variants=[],
+                )
+                db.add(product)
+                db.flush()
+
+            product.specifications = {
                 **common_specs, "chipset": spec["chipset"], "cpu": spec["cpu"],
                 "gpu": spec["gpu"], "display": spec["display"],
                 "rear_camera": spec["rear_camera"], "battery_mah": spec["battery_mah"],
                 "weight_g": spec["weight_g"],
             }
-            db.add(Product(
-                brand="Apple", model=spec["model"],
-                description=f'{spec["model"]} — новый смартфон Apple с чипом {spec["chipset"]}, дисплеем ProMotion 120 Гц и профессиональной системой камер.',
-                specifications=specs, condition="new", is_active=True,
-                gallery_images=[], variants=variants,
-            ))
+            existing_variants = {
+                (v.color.strip().lower(), v.storage_gb, v.ram_gb): v
+                for v in product.variants
+            }
+            for storage in spec["storage"]:
+                for color in spec["colors"]:
+                    key = (color.lower(), storage, 8)
+                    variant = existing_variants.get(key)
+                    if variant is None:
+                        variant = ProductVariant(
+                            color=color, storage_gb=storage, ram_gb=8,
+                            price_uzs=spec["prices"][storage],
+                        )
+                        product.variants.append(variant)
+                        existing_variants[key] = variant
+                    else:
+                        # Fix already-seeded rows too, including the 1 TB = 512 GB price bug.
+                        variant.price_uzs = spec["prices"][storage]
         db.commit()
 
 
