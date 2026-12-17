@@ -311,8 +311,9 @@ export default function App() {
   const variantsForColor = chosen?.variants.filter(v => v.color === currentColor) || [];
   const colorHex = (color: string) => {
     const c = color.toLowerCase();
-    if (c.includes("black") || c.includes("midnight") || c.includes("charcoal")) return "#20242b";
-    if (c.includes("white") || c.includes("silver") || c.includes("glacier")) return "#e7eaf0";
+    if (c.includes("midnight green")) return "#728c78";
+    if (c.includes("black") || c === "midnight" || c.includes("charcoal")) return "#20242b";
+    if (c.includes("white") || c.includes("silver") || c.includes("glacier") || c.includes("starlight")) return "#e7eaf0";
     if (c.includes("pink") || c.includes("blush") || c.includes("rose")) return "#e9aebe";
     if (c.includes("purple") || c.includes("violet") || c.includes("lilac") || c.includes("lavender")) return "#9b83d7";
     if (c.includes("blue") || c.includes("navy") || c.includes("icy")) return "#547da9";
