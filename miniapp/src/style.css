@@ -352,3 +352,32 @@ nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
   border:0!important;
   border-radius:0!important;
 }
+
+
+/* Product-card artwork: hide the baked-in pale side strips by cropping the image edges. */
+.gallery-slide{
+  background:radial-gradient(ellipse at 50% 44%,#26385d 0%,#151e32 68%,#0c1322 100%)!important;
+  border:0!important;
+}
+.gallery-slide img{
+  width:112%!important;
+  max-width:none!important;
+  height:112%!important;
+  object-fit:cover!important;
+  transform:scale(1.04);
+  border-radius:0!important;
+  background:transparent!important;
+  filter:drop-shadow(0 12px 16px #02061188)!important;
+}
+.detail-slide{
+  background:radial-gradient(ellipse at 50% 44%,#26385d 0%,#151e32 68%,#0c1322 100%)!important;
+  border:0!important;
+}
+.detail-slide img{
+  width:112%!important;
+  max-width:none!important;
+  object-fit:cover!important;
+  transform:scale(1.04);
+  border-radius:0!important;
+  background:transparent!important;
+}
