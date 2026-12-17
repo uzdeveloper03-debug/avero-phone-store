@@ -124,10 +124,10 @@ export default function App() {
     setAdminLoading(true);
     setAdminError("");
     try {
-      const [o, a, p] = await Promise.all([
+      const [o, a, p, settings] = await Promise.all([
         api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"), api("/api/admin/bot-settings")
       ]);
-      setAdminOrders(o); setApplications(a); setAdminProducts(p); setBotSettings({ sell_phone_url: p?.sell_phone_url || "", support_username: p?.support_username || "" });
+      setAdminOrders(o); setApplications(a); setAdminProducts(p); setBotSettings({ sell_phone_url: settings?.sell_phone_url || "", support_username: settings?.support_username || "" });
     } catch (error) {
       setAdminError(error instanceof Error ? error.message : "Не удалось загрузить панель");
     } finally { setAdminLoading(false); }
