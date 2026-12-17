@@ -430,7 +430,7 @@ export default function App() {
           <h3>{product.brand} {product.model}</h3>
           <strong>{prices.length > 1 ? "от " : ""}{money(startingPrice)}</strong>
           <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? ui.choose : ui.more}<ChevronRight size={16} /></button>
-          {!installment && <button type="button" className="compare-toggle" onClick={() => toggleCompare(product.id)}>{compareIds.includes(product.id) ? "✓ В сравнении" : "＋ Сравнить"}</button>
+          {!installment && <button type="button" className="compare-toggle" onClick={() => toggleCompare(product.id)}>{compareIds.includes(product.id) ? "✓ В сравнении" : "＋ Сравнить"}</button>}
         </div>
       </article>
     );
