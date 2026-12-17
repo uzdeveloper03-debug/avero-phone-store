@@ -271,8 +271,19 @@ export default function App() {
     setProductForm({
       brand: product.brand, model: product.model, description: product.description || "",
       condition: product.condition || "new", image_url: product.image_url || "",
-      variants: [product.variants[0]].filter(Boolean).map(v => ({ id: v.id, color: v.color, storage_gb: String(v.storage_gb),
-        ram_gb: String(v.ram_gb), price_uzs: String(v.price_uzs) }))
+      variants: (() => {
+        const existing = product.variants.map(v => ({ id: v.id, color: v.color, storage_gb: String(v.storage_gb),
+          ram_gb: String(v.ram_gb), price_uzs: String(v.price_uzs) }));
+        const isIPhone17ProMax = product.brand.toLowerCase() === "apple" &&
+          product.model.toLowerCase().replace(/\\s+/g, " ").includes("iphone 17 pro max");
+        if (isIPhone17ProMax && existing.length === 1 && existing[0].color.toLowerCase() === "black") {
+          const base = existing[0];
+          return [base, ...["Deep Blue", "Silver", "Cosmic Orange"].map(color => ({
+            color, storage_gb: base.storage_gb, ram_gb: base.ram_gb, price_uzs: base.price_uzs
+          }))];
+        }
+        return existing;
+      })()
     });
     setMainPhotoFile(null);
     setAdminNotice("Редактирование товара " + product.brand + " " + product.model);
@@ -432,7 +443,7 @@ export default function App() {
             <textarea placeholder="Краткое описание и характеристики" rows={4} value={productForm.description} onChange={e => setProductForm({...productForm,description:e.target.value})} />
             <label className="photo-upload-label">Фотография товара<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setMainPhotoFile(e.target.files?.[0] || null)} />{mainPhotoFile && <small>{mainPhotoFile.name}</small>}</label>
             <div className="simple-variant-title">Цена и комплектация</div>
-            {productForm.variants.slice(0,1).map((variant,index) => <div className="simple-variant-fields" key={index}>
+            {productForm.variants.map((variant,index) => <div className="simple-variant-fields" key={index}>
               <input required placeholder="Цвет" value={variant.color} onChange={e => updateVariant(index,"color",e.target.value)} />
               <div className="form-grid three">
                 <input required type="number" min="1" placeholder="Память, GB" value={variant.storage_gb} onChange={e => updateVariant(index,"storage_gb",e.target.value)} />
