@@ -201,3 +201,40 @@
 
 /* Compact admin product editor */
 .simple-product-fields{display:grid;gap:10px}.simple-product-fields textarea{min-height:88px}.simple-variant-title{font-size:12px;font-weight:700;color:#aaaec7;padding-top:4px}.simple-variant-fields{display:grid;gap:9px;padding:12px;border:1px solid #292f45;border-radius:13px;background:#111827}.admin-hint{font-size:10px;color:#9298b2}
+
+
+/* Color picker: clean unlabeled circular swatches */
+.detail-color-swatches{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:12px;
+  padding:6px 0 16px;
+}
+.detail-color-swatches button{
+  width:30px;
+  height:30px;
+  min-width:30px;
+  flex:0 0 30px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:2px solid #596078;
+  border-radius:50%;
+  background:transparent;
+  box-shadow:none;
+}
+.detail-color-swatches button.active{
+  border-color:#b8adff;
+  background:transparent;
+  box-shadow:0 0 0 3px #8c7dff38;
+}
+.detail-color-dot{
+  display:block;
+  width:20px;
+  height:20px;
+  flex:0 0 20px;
+  border-radius:50%;
+  border:1px solid #ffffff75;
+  box-shadow:inset 0 0 0 1px #00000020;
+}
