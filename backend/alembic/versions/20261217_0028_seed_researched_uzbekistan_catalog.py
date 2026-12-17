@@ -98,8 +98,8 @@ def upgrade():
             image_url=None,
             gallery_images=[],
             is_active=True,
-        ))
-        product_id = result.inserted_primary_key[0]
+        ).returning(product_table.c.id))
+        product_id = result.scalar_one()
         bind.execute(variant_table.insert(), [
             {
                 "product_id": product_id,
