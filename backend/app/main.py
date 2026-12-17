@@ -10,9 +10,9 @@ from app.core.config import get_settings
 from app.db import Base, engine, get_db
 from app.models import Customer, InstallmentApplication, Order, Payment, Product, ProductVariant
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_signature
-from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut
+from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, TelegramUserIn
 from app.security import require_admin, require_telegram_user
-from app.services import create_application, create_order, create_product, decide_application, list_products
+from app.services import create_application, create_order, create_product, decide_application, list_products, upsert_telegram_user
 
 settings = get_settings()
 app = FastAPI(title="AVERO Phone Store API", version="0.2.0")
@@ -35,6 +35,28 @@ def dev_schema():
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "avero-api"}
+
+
+@app.get("/api/me")
+def me(db: Session = Depends(get_db), telegram_user: dict = Depends(require_telegram_user)):
+    record = upsert_telegram_user(db, telegram_user)
+    return {
+        "telegram_id": record.telegram_id,
+        "username": record.username,
+        "first_name": record.first_name,
+        "last_name": record.last_name,
+        "language_code": record.language_code,
+    }
+
+
+@app.post("/api/internal/telegram-users")
+def register_telegram_user(
+    payload: TelegramUserIn,
+    db: Session = Depends(get_db),
+    admin: dict = Depends(require_admin),
+):
+    record = upsert_telegram_user(db, payload.model_dump())
+    return {"telegram_id": record.telegram_id, "registered": True}
 
 
 @app.get("/api/products", response_model=list[ProductOut])
