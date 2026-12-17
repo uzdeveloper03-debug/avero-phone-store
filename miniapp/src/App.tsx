@@ -67,7 +67,7 @@ export default function App() {
   const [downPayments, setDownPayments] = useState<Record<number, string>>({});
   const [productForm, setProductForm] = useState({
     brand: "", model: "", description: "", condition: "new", image_url: "",
-    color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: ""
+    variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }]
   });
   const [productSaving, setProductSaving] = useState(false);
   const [adminNotice, setAdminNotice] = useState("");
@@ -180,15 +180,25 @@ export default function App() {
     } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось сохранить решение"); }
   }
 
+  function updateVariant(index: number, field: "color" | "storage_gb" | "ram_gb" | "price_uzs", value: string) {
+    setProductForm(current => ({
+      ...current,
+      variants: current.variants.map((variant, i) => i === index ? { ...variant, [field]: value } : variant)
+    }));
+  }
+
   async function saveProduct(event: FormEvent) {
     event.preventDefault(); setProductSaving(true); setAdminError(""); setAdminNotice("");
     try {
       await api("/api/admin/products", { method: "POST", body: JSON.stringify({
         brand: productForm.brand, model: productForm.model, description: productForm.description,
         condition: productForm.condition, image_url: productForm.image_url || null,
-        variants: [{ color: productForm.color, storage_gb: Number(productForm.storage_gb), ram_gb: Number(productForm.ram_gb), price_uzs: Number(productForm.price_uzs) }]
+        variants: productForm.variants.map(variant => ({
+          color: variant.color, storage_gb: Number(variant.storage_gb),
+          ram_gb: Number(variant.ram_gb), price_uzs: Number(variant.price_uzs)
+        }))
       }) });
-      setProductForm({ brand: "", model: "", description: "", condition: "new", image_url: "", color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" });
+      setProductForm({ brand: "", model: "", description: "", condition: "new", image_url: "", variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }] });
       setAdminNotice("Товар добавлен в каталог."); await loadAdmin(); await loadProducts();
     } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось добавить товар"); }
     finally { setProductSaving(false); }
@@ -280,8 +290,13 @@ export default function App() {
           <div className="form-grid"><input required placeholder="Бренд (Apple)" value={productForm.brand} onChange={e => setProductForm({...productForm,brand:e.target.value})} /><input required placeholder="Модель (iPhone 16 Pro)" value={productForm.model} onChange={e => setProductForm({...productForm,model:e.target.value})} /></div>
           <input placeholder="Ссылка на фото товара" value={productForm.image_url} onChange={e => setProductForm({...productForm,image_url:e.target.value})} />
           <input placeholder="Описание" value={productForm.description} onChange={e => setProductForm({...productForm,description:e.target.value})} />
-          <div className="form-grid"><select value={productForm.condition} onChange={e => setProductForm({...productForm,condition:e.target.value})}><option value="new">Новый</option><option value="used">Б/У</option></select><input required placeholder="Цвет" value={productForm.color} onChange={e => setProductForm({...productForm,color:e.target.value})} /></div>
-          <div className="form-grid three"><input required type="number" min="1" placeholder="Память GB" value={productForm.storage_gb} onChange={e => setProductForm({...productForm,storage_gb:e.target.value})} /><input required type="number" min="1" placeholder="RAM GB" value={productForm.ram_gb} onChange={e => setProductForm({...productForm,ram_gb:e.target.value})} /><input required type="number" min="1" placeholder="Цена UZS" value={productForm.price_uzs} onChange={e => setProductForm({...productForm,price_uzs:e.target.value})} /></div>
+          <div className="form-grid"><select value={productForm.condition} onChange={e => setProductForm({...productForm,condition:e.target.value})}><option value="new">Новый</option><option value="used">Б/У</option></select><span className="variant-label">Варианты товара</span></div>
+          {productForm.variants.map((variant,index) => <div className="variant-editor" key={index}>
+            <div className="variant-editor-head"><b>Вариант {index + 1}</b>{productForm.variants.length > 1 && <button type="button" onClick={() => setProductForm({...productForm,variants:productForm.variants.filter((_,i)=>i!==index)})}>Удалить</button>}</div>
+            <input required placeholder="Цвет" value={variant.color} onChange={e => updateVariant(index,"color",e.target.value)} />
+            <div className="form-grid three"><input required type="number" min="1" placeholder="Память GB" value={variant.storage_gb} onChange={e => updateVariant(index,"storage_gb",e.target.value)} /><input required type="number" min="1" placeholder="RAM GB" value={variant.ram_gb} onChange={e => updateVariant(index,"ram_gb",e.target.value)} /><input required type="number" min="1" placeholder="Цена UZS" value={variant.price_uzs} onChange={e => updateVariant(index,"price_uzs",e.target.value)} /></div>
+          </div>)}
+          <button type="button" className="add-variant" onClick={() => setProductForm({...productForm,variants:[...productForm.variants,{color:"",storage_gb:"256",ram_gb:"8",price_uzs:""}]})}><Plus size={14}/>Добавить вариант цвета / памяти</button>
           <button className="choose" disabled={productSaving}>{productSaving ? "Сохраняем…" : "Добавить в каталог"}</button>
         </form>
         <div className="admin-block-title"><h2>Каталог · {adminProducts.length}</h2></div>
