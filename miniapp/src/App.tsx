@@ -124,7 +124,8 @@ export default function App() {
   useEffect(() => {
     webApp?.ready?.(); webApp?.expand?.();
     loadProducts();
-  }, [loadProducts, webApp]);
+    if (initData) api("/api/me").catch(() => undefined);
+  }, [loadProducts, webApp, initData, api]);
 
   useEffect(() => {
     if (tab === "orders") loadOrders();
