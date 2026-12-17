@@ -24,6 +24,7 @@ type Application = {
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
 type BotSettings = { sell_phone_url: string; support_username: string };
+type BroadcastResult = { total: number; sent: number; failed: number; blocked: number; details: { telegram_id: number; reason: string }[] };
 type UserStatistics = { total_users: number; active_24h: number; active_7d: number; new_today: number; new_7d: number; new_30d: number; languages: { language: string; count: number }[]; daily_registrations: { date: string; count: number }[]; updated_at?: string; };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
@@ -59,7 +60,7 @@ export default function App() {
   const [apiError, setApiError] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
-  const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "products" | "orders" | "applications" | "settings">("overview");
+  const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "broadcast" | "products" | "orders" | "applications" | "settings">("overview");
   const [lang, setLang] = useState<"ru" | "uz">("ru");
   const [category, setCategory] = useState("Все");
   const [chosen, setChosen] = useState<Product | null>(null);
@@ -81,6 +82,12 @@ export default function App() {
   const [adminLoading, setAdminLoading] = useState(false);
   const [userStatistics, setUserStatistics] = useState<UserStatistics | null>(null);
   const [statisticsLoading, setStatisticsLoading] = useState(false);
+  const [broadcastText, setBroadcastText] = useState("");
+  const [broadcastButtonText, setBroadcastButtonText] = useState("");
+  const [broadcastButtonUrl, setBroadcastButtonUrl] = useState("");
+  const [broadcastFile, setBroadcastFile] = useState<File | null>(null);
+  const [broadcastSending, setBroadcastSending] = useState(false);
+  const [broadcastResult, setBroadcastResult] = useState<BroadcastResult | null>(null);
   const [botSettings, setBotSettings] = useState<BotSettings>({ sell_phone_url: "", support_username: "" });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [adminError, setAdminError] = useState("");
@@ -135,6 +142,33 @@ export default function App() {
       setAdminError(error instanceof Error ? error.message : "Не удалось загрузить панель");
     } finally { setAdminLoading(false); }
   }, [api]);
+
+
+  const sendBroadcast = async (event: FormEvent) => {
+    event.preventDefault();
+    setAdminError(""); setAdminNotice(""); setBroadcastResult(null);
+    if (!broadcastText.trim()) { setAdminError("Добавьте текст сообщения или подпись к медиа."); return; }
+    if (Boolean(broadcastButtonText.trim()) !== Boolean(broadcastButtonUrl.trim())) {
+      setAdminError("Заполните оба поля inline-кнопки или оставьте оба пустыми."); return;
+    }
+    if (!window.confirm(`Отправить рассылку всем пользователям AVERO (около ${userStatistics?.total_users ?? "—"})?`)) return;
+    setBroadcastSending(true);
+    try {
+      const form = new FormData();
+      form.append("text", broadcastText.trim());
+      form.append("button_text", broadcastButtonText.trim());
+      form.append("button_url", broadcastButtonUrl.trim());
+      if (broadcastFile) form.append("file", broadcastFile);
+      const result = await api("/api/admin/broadcast", { method: "POST", body: form }) as BroadcastResult;
+      setBroadcastResult(result);
+      setAdminNotice("Рассылка завершена. Ниже — отчёт по доставке.");
+      setBroadcastText(""); setBroadcastButtonText(""); setBroadcastButtonUrl(""); setBroadcastFile(null);
+      const picker = document.getElementById("broadcast-file") as HTMLInputElement | null;
+      if (picker) picker.value = "";
+    } catch (error) {
+      setAdminError(error instanceof Error ? error.message : "Не удалось выполнить рассылку");
+    } finally { setBroadcastSending(false); }
+  };
 
   const saveBotSettings = async (event: FormEvent) => {
     event.preventDefault(); setSettingsSaving(true); setAdminError(""); setAdminNotice("");
@@ -421,7 +455,7 @@ export default function App() {
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
       <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
       <div className="admin-tabs">
-        {([["overview","Обзор"],["statistics","Статистика"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
+        {([["overview","Обзор"],["statistics","Статистика"],["broadcast","Рассылка"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
           <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
       </div>
       {adminError && <div className="inline-error">{adminError}</div>}
@@ -475,6 +509,37 @@ export default function App() {
           </section>
           <p className="statistics-updated">Данные обновлены: {userStatistics.updated_at ? new Date(userStatistics.updated_at).toLocaleString("ru-RU") : "сейчас"}</p>
         </> : <div className="empty-state"><BarChart3 size={30}/><b>Статистика пока недоступна</b><span>Нажмите «Обновить», чтобы повторить загрузку.</span><button className="retry" onClick={async()=>{setStatisticsLoading(true);try{setUserStatistics(await api("/api/admin/statistics"));}catch(e){setAdminError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setStatisticsLoading(false);}}}>Загрузить статистику</button></div>}
+      </>}
+
+      {!adminLoading && adminSection === "broadcast" && <>
+        <div className="statistics-header">
+          <div><span className="statistics-kicker">AVERO · COMMUNICATIONS</span><h2>Рассылка пользователям</h2><p>Одно сообщение для всей аудитории, зарегистрированной в Telegram-боте.</p></div>
+        </div>
+        <form className="admin-form broadcast-form" onSubmit={sendBroadcast}>
+          <div className="broadcast-audience"><Users size={19}/><div><strong>{userStatistics?.total_users?.toLocaleString("ru-RU") ?? "—"} получателей</strong><small>Вся известная аудитория AVERO</small></div></div>
+          <label className="bot-setting-label">Текст сообщения</label>
+          <textarea required rows={5} maxLength={1024} value={broadcastText} onChange={e => setBroadcastText(e.target.value)} placeholder="Напишите новость, акцию или объявление…"/>
+          <div className="broadcast-counter">{broadcastText.length}/1024 символов · поддерживается обычный текст</div>
+          <label className="bot-setting-label">Фото, GIF или видео · необязательно</label>
+          <label className="broadcast-file">
+            <ImageIcon size={19}/><span>{broadcastFile ? broadcastFile.name : "Выбрать медиафайл"}</span><input id="broadcast-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime" onChange={e => setBroadcastFile(e.target.files?.[0] || null)}/>
+          </label>
+          {broadcastFile && <button type="button" className="icon-button broadcast-remove" onClick={() => {setBroadcastFile(null);const picker=document.getElementById("broadcast-file") as HTMLInputElement|null;if(picker)picker.value="";}}>Убрать файл</button>}
+          <div className="broadcast-divider"/>
+          <div className="admin-block-title"><h3>Inline-кнопка под сообщением</h3><span className="admin-hint">Необязательно</span></div>
+          <label className="bot-setting-label">Текст кнопки</label>
+          <input maxLength={64} value={broadcastButtonText} onChange={e => setBroadcastButtonText(e.target.value)} placeholder="Например: Открыть каталог"/>
+          <label className="bot-setting-label">Ссылка кнопки (HTTPS)</label>
+          <input type="url" value={broadcastButtonUrl} onChange={e => setBroadcastButtonUrl(e.target.value)} placeholder="https://avero-miniapp-production.up.railway.app/"/>
+          <p className="admin-hint">Кнопка появится под сообщением. Если поля пустые — сообщение отправится без кнопки.</p>
+          <div className="broadcast-warning">Рассылка отправляется от имени Telegram-бота. Пользователи, заблокировавшие бота, не получат сообщение; Telegram отклонит такую отправку, а остальные сообщения продолжат отправляться.</div>
+          <button className="choose broadcast-submit" disabled={broadcastSending || !broadcastText.trim()}>{broadcastSending ? "Отправляем аудитории…" : "Отправить всей аудитории"}</button>
+        </form>
+        {broadcastResult && <section className="statistics-panel broadcast-report">
+          <div className="statistics-panel-title"><h3>Отчёт о доставке</h3><span>Завершено</span></div>
+          <div className="broadcast-report-grid"><div><small>Всего</small><strong>{broadcastResult.total}</strong></div><div><small>Доставлено</small><strong>{broadcastResult.sent}</strong></div><div><small>Ошибки</small><strong>{broadcastResult.failed}</strong></div><div><small>Заблокировали бота</small><strong>{broadcastResult.blocked}</strong></div></div>
+          {broadcastResult.details.length > 0 && <div className="broadcast-failures"><b>Примеры ошибок</b>{broadcastResult.details.map(item=><small key={item.telegram_id}>ID {item.telegram_id}: {item.reason}</small>)}</div>}
+        </section>}
       </>}
       {!adminLoading && adminSection === "products" && <>
         <div className="admin-block-title"><h2><Plus size={18} /> {editingProductId ? "Редактировать товар" : "Добавить товар"}</h2>{editingProductId && <button type="button" className="icon-button" onClick={resetProductForm}>Отмена</button>}</div>
