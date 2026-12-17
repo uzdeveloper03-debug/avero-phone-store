@@ -52,9 +52,14 @@ def dev_schema():
 
 @app.on_event("startup")
 def ensure_preferred_language_column():
-    # Safe additive migration for existing production PostgreSQL databases.
+    # Safe additive migration for existing production and local databases.
     with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE telegram_users ADD COLUMN IF NOT EXISTS preferred_language VARCHAR(2)"))
+        if connection.dialect.name == "postgresql":
+            connection.execute(text("ALTER TABLE telegram_users ADD COLUMN IF NOT EXISTS preferred_language VARCHAR(2)"))
+        elif connection.dialect.name == "sqlite":
+            columns = {column["name"] for column in __import__("sqlalchemy").inspect(connection).get_columns("telegram_users")}
+            if "preferred_language" not in columns:
+                connection.execute(text("ALTER TABLE telegram_users ADD COLUMN preferred_language VARCHAR(2)"))
 
 
 @app.on_event("startup")
@@ -117,7 +122,7 @@ def ensure_missing_iphone_pro_models():
         {
             "model": "iPhone 15 Pro Max",
             "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
-            "prices": {256: 18340000, 512: 15840000, 1024: 17999000},
+            "prices": {256: 14929000, 512: 15840000, 1024: 17999000},
             "storage": [256, 512, 1024], "display": "6.7 дюйма, 2796 × 1290",
             "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
             "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
