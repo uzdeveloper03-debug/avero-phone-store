@@ -336,3 +336,19 @@ nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
 @keyframes averoglow{0%,100%{box-shadow:0 0 18px #286dff22}50%{box-shadow:0 0 28px #286dff45}}
 .hero{animation:averoglow 5s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.hero{animation:none}.product{transition:none}}
+
+
+/* Checkout product image: remove the pale frame and keep the image on the dark AVERO surface. */
+.detail-gallery,
+.detail-gallery .detail-slide{
+  background:radial-gradient(ellipse at 50% 45%,#1c2a46 0%,#111a2d 72%)!important;
+  border:0!important;
+  box-shadow:none!important;
+}
+.detail-gallery .detail-slide .gallery-main{
+  padding:0!important;
+  mix-blend-mode:normal!important;
+  filter:drop-shadow(0 14px 22px #02061188)!important;
+  border:0!important;
+  border-radius:0!important;
+}
