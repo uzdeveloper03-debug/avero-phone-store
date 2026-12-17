@@ -26,16 +26,16 @@ async def main() -> None:
 
     web_app_url = os.getenv("WEBAPP_URL", "").strip()
     support_url = os.getenv("SUPPORT_URL", "https://t.me/").strip()
-    api_url = os.getenv("API_BASE_URL", "").rstrip("/")
-    admin_api_token = os.getenv("ADMIN_API_TOKEN", "").strip()
+    api_url = (os.getenv("API_BASE_URL", "").strip() or os.getenv("RAILWAY_SERVICE_AVERO_API_URL", "").strip()).rstrip("/")
+    internal_api_token = token
     admin_ids = get_admin_ids()
     dp = Dispatcher()
 
     async def api_request(method: str, path: str, **kwargs):
-        if not api_url or not admin_api_token:
-            raise RuntimeError("API_BASE_URL and ADMIN_API_TOKEN must be configured")
+        if not api_url:
+            raise RuntimeError("API_BASE_URL and RAILWAY_SERVICE_AVERO_API_URL are unavailable")
         headers = kwargs.pop("headers", {})
-        headers["X-Admin-Api-Token"] = admin_api_token
+        headers["X-Bot-Api-Token"] = internal_api_token
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.request(method, f"{api_url}{path}", headers=headers, **kwargs)
             response.raise_for_status()
@@ -65,12 +65,12 @@ async def main() -> None:
         buttons.append([InlineKeyboardButton(text="Поддержка", url=support_url)])
         markup = InlineKeyboardMarkup(inline_keyboard=buttons)
         try:
-            if not api_url or not admin_api_token:
-                raise RuntimeError("Banner API is not configured")
+            if not api_url:
+                raise RuntimeError("Banner API URL is not configured")
             async with httpx.AsyncClient(timeout=25) as client:
                 response = await client.get(
                     f"{api_url}/api/internal/start-banner",
-                    headers={"X-Admin-Api-Token": admin_api_token},
+                    headers={"X-Bot-Api-Token": internal_api_token},
                 )
                 response.raise_for_status()
             await message.answer_photo(
@@ -88,8 +88,8 @@ async def main() -> None:
     async def set_start_banner(message: Message, bot: Bot) -> None:
         if not is_admin(message, admin_ids):
             return
-        if not api_url or not admin_api_token:
-            await message.answer("Не настроено соединение с API.")
+        if not api_url:
+            await message.answer("Не настроен адрес API в Railway.")
             return
         photo = message.photo[-1]
         try:
