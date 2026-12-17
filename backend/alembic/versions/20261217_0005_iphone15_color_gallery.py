@@ -11,7 +11,7 @@ depends_on = None
 def upgrade():
     products = sa.table(
         "products",
-        sa.column("id", sa.Integer, primary_key=True),
+        sa.column("id", sa.Integer),
         sa.column("brand", sa.String),
         sa.column("model", sa.String),
         sa.column("image_url", sa.String),
@@ -54,7 +54,7 @@ def upgrade():
 
     conn = op.get_bind()
     product_ids = sa.table(
-        "products", sa.column("id", sa.Integer, primary_key=True),
+        "products", sa.column("id", sa.Integer),
         sa.column("brand", sa.String), sa.column("model", sa.String),
     )
     variants = sa.table(
