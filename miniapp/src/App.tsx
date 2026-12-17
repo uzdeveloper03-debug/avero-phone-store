@@ -215,7 +215,7 @@ export default function App() {
   useEffect(() => {
     webApp?.ready?.(); webApp?.expand?.();
     loadProducts();
-    if (initData) api("/api/me").catch(() => undefined);
+    if (initData) api("/api/me").then((profile: { preferred_language?: "ru" | "uz" | null }) => { if (profile.preferred_language === "ru" || profile.preferred_language === "uz") setLang(profile.preferred_language); }).catch(() => undefined);
   }, [loadProducts, webApp, initData, api]);
 
   useEffect(() => {
