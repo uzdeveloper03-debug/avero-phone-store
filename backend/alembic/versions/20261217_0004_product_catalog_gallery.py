@@ -127,7 +127,7 @@ def upgrade():
     conn = op.get_bind()
     products = sa.table(
         "products",
-        sa.column("id", sa.Integer, primary_key=True), sa.column("brand", sa.String), sa.column("model", sa.String),
+        sa.column("id", sa.Integer), sa.column("brand", sa.String), sa.column("model", sa.String),
         sa.column("description", sa.Text), sa.column("condition", sa.String),
         sa.column("image_url", sa.String), sa.column("gallery_images", sa.JSON),
         sa.column("is_active", sa.Boolean),
