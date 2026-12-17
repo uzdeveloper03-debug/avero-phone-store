@@ -54,3 +54,11 @@ class ApplicationDecision(BaseModel):
 
 class ProductActiveUpdate(BaseModel):
     is_active: bool
+
+
+class TelegramUserIn(BaseModel):
+    id: int = Field(gt=0)
+    username: str | None = Field(default=None, max_length=64)
+    first_name: str | None = Field(default=None, max_length=128)
+    last_name: str | None = Field(default=None, max_length=128)
+    language_code: str | None = Field(default=None, max_length=16)
