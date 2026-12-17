@@ -11,11 +11,14 @@ depends_on = None
 def upgrade():
     products = sa.table(
         "products",
+        sa.column("id", sa.Integer, primary_key=True),
         sa.column("brand", sa.String),
         sa.column("model", sa.String),
         sa.column("image_url", sa.String),
         sa.column("gallery_images", sa.JSON),
         sa.column("description", sa.Text),
+        sa.column("condition", sa.String),
+        sa.column("is_active", sa.Boolean),
     )
     op.get_bind().execute(
         products.update()
@@ -141,6 +144,22 @@ def upgrade():
         .where(products.c.brand == "Xiaomi", products.c.model == "Redmi Note 17")
         .values(description="6.99-inch AMOLED 120 Hz; Snapdragon 6s 4G Gen 2; main camera 50 MP; front camera 16 MP; 7700 mAh battery; 45 W charging; IP65; seeded configurations 6/256 and 8/256 GB.")
     )
+    # Add the current-generation iPhone 17 with verified storage and color options.
+    iphone17_exists = conn.execute(sa.select(product_ids.c.id).where(
+        product_ids.c.brand == "Apple", product_ids.c.model == "iPhone 17"
+    )).scalar_one_or_none()
+    if iphone17_exists is None:
+        iphone17_photo = "https://olcha.uz/image/700x700/products/cdn_1/supplier/stores/1/2025-09-10/KHGO5frM8mB3jSQt8JqpjTBlJVjMNvvJgXx15BmBhEBzXJxhhEX1aZsC9t7z.jpg"
+        iphone17_id = conn.execute(products.insert().values(
+            brand="Apple", model="iPhone 17",
+            description="6.3-inch Super Retina XDR OLED ProMotion 120 Hz; Apple A19; dual rear cameras 48 MP + 48 MP; 18 MP Center Stage front camera; USB-C; 5G; Face ID; IP68. Storage 256/512 GB. Colors: Black, White, Mist Blue, Sage, Lavender.",
+            condition="new", image_url=iphone17_photo, gallery_images=[iphone17_photo], is_active=True,
+        ).returning(products.c.id)).scalar_one()
+        conn.execute(variants.insert(), [
+            {"product_id": iphone17_id, "color": color, "storage_gb": storage, "ram_gb": 8, "price_uzs": price}
+            for color in ("Black", "White", "Mist Blue", "Sage", "Lavender")
+            for storage, price in ((256, 11700000), (512, 18350000))
+        ])
     # Set launch prices just below the verified lowest local offers, not far below the market.
     iphone14_ids = sa.select(product_ids.c.id).where(product_ids.c.brand == "Apple", product_ids.c.model == "iPhone 14")
     conn.execute(variants.update().where(variants.c.product_id.in_(iphone14_ids), variants.c.storage_gb == 128).values(price_uzs=7850000))
