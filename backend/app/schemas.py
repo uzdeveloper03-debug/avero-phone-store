@@ -14,6 +14,7 @@ class ProductCreate(BaseModel):
     brand: str = Field(min_length=1, max_length=80)
     model: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=5000)
+    specifications: dict[str, str] = Field(default_factory=dict)
     condition: Literal["new", "used"] = "new"
     image_url: str | None = None
     gallery_images: list[str] = Field(default_factory=list, max_length=20)
@@ -30,6 +31,7 @@ class ProductOut(BaseModel):
     brand: str
     model: str
     description: str
+    specifications: dict[str, str] = Field(default_factory=dict)
     condition: str
     image_url: str | None
     gallery_images: list[str] = Field(default_factory=list, max_length=20)

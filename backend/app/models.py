@@ -11,6 +11,7 @@ class Product(Base):
     brand: Mapped[str] = mapped_column(String(80), index=True)
     model: Mapped[str] = mapped_column(String(120), index=True)
     description: Mapped[str] = mapped_column(Text, default="")
+    specifications: Mapped[dict] = mapped_column(JSON, default=dict, nullable=True)
     condition: Mapped[str] = mapped_column(String(16), default="new")
     image_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     gallery_images: Mapped[list[str]] = mapped_column(JSON, default=list)

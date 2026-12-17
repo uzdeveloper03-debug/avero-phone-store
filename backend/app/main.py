@@ -467,7 +467,7 @@ def admin_products(db: Session = Depends(get_db), admin: dict = Depends(require_
     return [
         {
             "id": product.id, "brand": product.brand, "model": product.model,
-            "description": product.description, "condition": product.condition,
+            "description": product.description, "specifications": product.specifications or {}, "condition": product.condition,
             "image_url": product.image_url, "gallery_images": product.gallery_images or [], "is_active": product.is_active,
             "variants": [
                 {
@@ -506,6 +506,7 @@ def admin_update_product(
     product.brand = payload.brand
     product.model = payload.model
     product.description = payload.description
+    product.specifications = payload.specifications
     product.condition = payload.condition
     for item in payload.variants:
         values = item.model_dump(exclude={"id"})
