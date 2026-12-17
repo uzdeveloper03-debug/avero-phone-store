@@ -26,11 +26,12 @@ declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 const API = import.meta.env.VITE_API_URL || "https://avero-phone-store-production.up.railway.app";
 const ADMIN_TELEGRAM_ID = 8439040735;
 const money = (value: string | number) => new Intl.NumberFormat("ru-RU").format(Number(value || 0)) + " сум";
-const statusText = (value: string) => ({
+const statusLabels: Record<string, string> = {
   awaiting_payment: "Ожидает оплаты", pending: "Ожидает оплаты", paid: "Оплачен",
   assembling: "Собирается", courier: "Передан курьеру", delivered: "Доставлен",
   cancelled: "Отменён", approved: "Одобрена", rejected: "Отклонена"
-}[value] || value);
+};
+const statusText = (value: string) => statusLabels[value] || value;
 const statusClass = (value: string) => ["paid", "delivered", "approved"].includes(value) ? "good" :
   ["cancelled", "rejected"].includes(value) ? "bad" : "waiting";
 
@@ -286,7 +287,7 @@ export default function App() {
         <div className="admin-block-title"><h2>Каталог · {adminProducts.length}</h2></div>
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
-      {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <>{orderCard(o,true)}<div className="admin-customer" key={`customer-${o.id}`}>{o.customer} · {o.phone}<br />{o.address}</div></>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
+      {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
       {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.phone} · Вариант товара #{a.variant_id} · {a.term_months} месяцев</p><p>{a.address}</p>{a.status === "pending" ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
     </section>}
 
