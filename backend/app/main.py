@@ -79,6 +79,86 @@ def ensure_iphone_17_pro_max_colors():
         db.commit()
 
 
+@app.on_event("startup")
+def ensure_missing_iphone_pro_models():
+    """Idempotently add missing iPhone Pro catalogue entries using current base-model prices."""
+    from app.db import SessionLocal
+
+    models_to_add = [
+        {
+            "base": "iPhone 16", "model": "iPhone 16 Pro", "factor": Decimal("1.30"),
+            "colors": ["Black Titanium", "White Titanium", "Natural Titanium", "Desert Titanium"],
+            "storage": [128, 256, 512, 1024], "display": "6.3 дюйма, 2622 × 1206",
+            "chipset": "Apple A18 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
+            "rear_camera": "48 МП Fusion + 48 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
+            "battery_mah": "3582", "weight_g": "199",
+        },
+        {
+            "base": "iPhone 15", "model": "iPhone 15 Pro", "factor": Decimal("1.30"),
+            "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
+            "storage": [128, 256, 512, 1024], "display": "6.1 дюйма, 2556 × 1179",
+            "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
+            "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 3× оптический зум",
+            "battery_mah": "3274", "weight_g": "187",
+        },
+        {
+            "base": "iPhone 15", "model": "iPhone 15 Pro Max", "factor": Decimal("1.45"),
+            "colors": ["Black Titanium", "White Titanium", "Blue Titanium", "Natural Titanium"],
+            "storage": [256, 512, 1024], "display": "6.7 дюйма, 2796 × 1290",
+            "chipset": "Apple A17 Pro", "cpu": "6 ядер", "gpu": "6 ядер",
+            "rear_camera": "48 МП основная + 12 МП сверхширокоугольная + 12 МП телефото, 5× оптический зум",
+            "battery_mah": "4441", "weight_g": "221",
+        },
+    ]
+    common_specs = {
+        "battery_health": "100", "display_tech": "Super Retina XDR OLED",
+        "refresh_rate": "ProMotion, адаптивная частота до 120 Гц",
+        "front_camera": "12 МП TrueDepth, автофокус",
+        "video": "4K до 60 кадров/с, Dolby Vision HDR",
+        "charging": "USB-C, быстрая зарядка",
+        "wireless_charging": "MagSafe до 15 Вт, Qi2",
+        "os": "iOS", "protection": "IP68",
+        "connectivity": "5G, Wi-Fi 6E, Bluetooth 5.3, NFC, USB-C",
+        "sim": "nano-SIM + eSIM (зависит от региона)",
+        "extras": "Face ID, Action Button, Dynamic Island",
+    }
+    with SessionLocal() as db:
+        existing = db.scalars(select(Product)).all()
+        for spec in models_to_add:
+            if any(p.brand.lower() == "apple" and p.model.strip().lower() == spec["model"].lower() for p in existing):
+                continue
+            base = next((p for p in existing if p.brand.lower() == "apple" and p.model.strip().lower() == spec["base"].lower()), None)
+            if base is None or not base.variants:
+                continue
+            base_prices = {}
+            for variant in base.variants:
+                base_prices.setdefault(variant.storage_gb, variant.price_uzs)
+            variants = []
+            for storage in spec["storage"]:
+                source_price = base_prices.get(storage)
+                if source_price is None:
+                    nearest = min(base_prices, key=lambda size: abs(size - storage))
+                    source_price = base_prices[nearest]
+                price = (Decimal(str(source_price)) * spec["factor"]).quantize(Decimal("1"))
+                for color in spec["colors"]:
+                    variants.append(ProductVariant(
+                        color=color, storage_gb=storage, ram_gb=8, price_uzs=price,
+                    ))
+            specs = {
+                **common_specs, "chipset": spec["chipset"], "cpu": spec["cpu"],
+                "gpu": spec["gpu"], "display": spec["display"],
+                "rear_camera": spec["rear_camera"], "battery_mah": spec["battery_mah"],
+                "weight_g": spec["weight_g"],
+            }
+            db.add(Product(
+                brand="Apple", model=spec["model"],
+                description=f'{spec["model"]} — новый смартфон Apple с чипом {spec["chipset"]}, дисплеем ProMotion 120 Гц и профессиональной системой камер.',
+                specifications=specs, condition="new", is_active=True,
+                gallery_images=[], variants=variants,
+            ))
+        db.commit()
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "avero-api"}
