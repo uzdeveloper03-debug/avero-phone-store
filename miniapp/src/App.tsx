@@ -7,8 +7,17 @@ import {
 
 type Variant = { id: number; color: string; storage_gb: number; ram_gb: number; price_uzs: string };
 type ProductFormVariant = { id?: number; color: string; storage_gb: string; ram_gb: string; price_uzs: string };
+type ProductSpecs = { chipset:string; cpu:string; gpu:string; display:string; display_tech:string; refresh_rate:string; rear_camera:string; front_camera:string; video:string; battery_mah:string; charging:string; wireless_charging:string; os:string; protection:string; weight_g:string; connectivity:string; sim:string; extras:string };
+const emptySpecs: ProductSpecs = { chipset:"", cpu:"", gpu:"", display:"", display_tech:"", refresh_rate:"", rear_camera:"", front_camera:"", video:"", battery_mah:"", charging:"", wireless_charging:"", os:"", protection:"", weight_g:"", connectivity:"", sim:"", extras:"" };
+const compareSpecGroups: {title:string; rows:[string,keyof ProductSpecs][]}[] = [
+ {title:"Производительность",rows:[["Процессор / чипсет","chipset"],["CPU","cpu"],["Графика (GPU)","gpu"],["Операционная система","os"]]},
+ {title:"Экран",rows:[["Диагональ и разрешение","display"],["Тип матрицы","display_tech"],["Частота обновления","refresh_rate"]]},
+ {title:"Камеры",rows:[["Основные камеры","rear_camera"],["Фронтальная камера","front_camera"],["Видеосъёмка","video"]]},
+ {title:"Аккумулятор",rows:[["Ёмкость аккумулятора","battery_mah"],["Зарядка","charging"],["Беспроводная зарядка","wireless_charging"]]},
+ {title:"Корпус и связь",rows:[["Защита от воды и пыли","protection"],["Вес","weight_g"],["Связь и интерфейсы","connectivity"],["SIM","sim"],["Дополнительно","extras"]]}
+];
 type Product = {
-  id: number; brand: string; model: string; description: string; condition: string;
+  id: number; brand: string; model: string; description: string; specifications?: Partial<ProductSpecs> | null; condition: string;
   image_url: string | null; gallery_images?: string[]; is_active?: boolean; variants: Variant[];
 };
 type StoreOrder = {
@@ -101,8 +110,8 @@ export default function App() {
   const [downPayments, setDownPayments] = useState<Record<number, string>>({});
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [mainPhotoFile, setMainPhotoFile] = useState<File | null>(null);
-  const [productForm, setProductForm] = useState<{brand:string;model:string;description:string;condition:string;image_url:string;variants:ProductFormVariant[]}>({
-    brand: "", model: "", description: "", condition: "new", image_url: "",
+  const [productForm, setProductForm] = useState<{brand:string;model:string;description:string;specifications:ProductSpecs;condition:string;image_url:string;variants:ProductFormVariant[]}>({
+    brand: "", model: "", description: "", specifications: {...emptySpecs}, condition: "new", image_url: "",
     variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }]
   });
   const [productSaving, setProductSaving] = useState(false);
@@ -331,6 +340,7 @@ export default function App() {
     setProductForm({
       brand: product.brand, model: product.model, description: product.description || "",
       condition: product.condition || "new", image_url: product.image_url || "",
+      specifications: {...emptySpecs, ...(product.specifications || {})},
       variants: (() => {
         const existing = product.variants.map(v => ({ id: v.id, color: v.color, storage_gb: String(v.storage_gb),
           ram_gb: String(v.ram_gb), price_uzs: String(v.price_uzs) }));
@@ -352,7 +362,7 @@ export default function App() {
 
   function resetProductForm() {
     setEditingProductId(null); setMainPhotoFile(null);
-    setProductForm({ brand: "", model: "", description: "", condition: "new", image_url: "",
+    setProductForm({ brand: "", model: "", description: "", specifications: {...emptySpecs}, condition: "new", image_url: "",
       variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }] });
   }
 
@@ -366,6 +376,7 @@ export default function App() {
     try {
       const payload = {
         brand: productForm.brand, model: productForm.model, description: productForm.description,
+        specifications: Object.fromEntries(Object.entries(productForm.specifications).filter(([,value]) => value.trim())),
         condition: productForm.condition, image_url: productForm.image_url || null,
         variants: productForm.variants.map(variant => ({
           ...(variant.id ? { id: variant.id } : {}),
