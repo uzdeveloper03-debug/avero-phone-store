@@ -13,7 +13,6 @@ const compareSpecGroups: {title:string; rows:[string,keyof ProductSpecs][]}[] = 
  {title:"Производительность",rows:[["Процессор / чипсет","chipset"],["CPU","cpu"],["Графика (GPU)","gpu"],["Операционная система","os"]]},
  {title:"Экран",rows:[["Диагональ и разрешение","display"],["Тип матрицы","display_tech"],["Частота обновления","refresh_rate"]]},
  {title:"Камеры",rows:[["Основные камеры","rear_camera"],["Фронтальная камера","front_camera"],["Видеосъёмка","video"]]},
- {title:"Аккумулятор",rows:[["Ёмкость аккумулятора","battery_mah"],["Зарядка","charging"],["Беспроводная зарядка","wireless_charging"]]},
  {title:"Корпус и связь",rows:[["Защита от воды и пыли","protection"],["Вес","weight_g"],["Связь и интерфейсы","connectivity"],["SIM","sim"],["Дополнительно","extras"]]}
 ];
 type Product = {
