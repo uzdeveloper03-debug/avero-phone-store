@@ -15,6 +15,7 @@ def create_product(db: Session, payload):
     product = Product(
         brand=payload.brand, model=payload.model, description=payload.description,
         condition=payload.condition, image_url=payload.image_url,
+        gallery_images=payload.gallery_images,
     )
     product.variants = [ProductVariant(**variant.model_dump()) for variant in payload.variants]
     db.add(product)
