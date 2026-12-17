@@ -147,7 +147,13 @@ async def run_broadcast_job(
                     if response.is_success and result.get("ok"):
                         job["sent"] += 1
                         if field and not reusable_file_id:
-                            reusable_file_id = (result.get("result") or {}).get(field, {}).get("file_id")
+                            media_result = (result.get("result") or {}).get(field)
+                            # Telegram returns photo as a list of PhotoSize objects,
+                            # but animation/video as a single object.
+                            if isinstance(media_result, list):
+                                media_result = media_result[-1] if media_result else None
+                            if isinstance(media_result, dict):
+                                reusable_file_id = media_result.get("file_id")
                     else:
                         job["failed"] += 1
                         description = str(result.get("description") or "Telegram API error")
@@ -198,7 +204,13 @@ async def admin_broadcast(
         keyboard = {"inline_keyboard": [[{"text": label, "url": target_url}]]}
     if not settings.bot_token:
         raise HTTPException(503, "Telegram BOT_TOKEN не настроен на API")
-    recipients = list(db.scalars(select(TelegramUser.telegram_id)).all())
+    # Include configured administrators even if they are not present in the
+    # customer audience table, so the sender also receives the campaign.
+    recipients = set(db.scalars(select(TelegramUser.telegram_id)).all())
+    recipients.update(settings.admin_ids)
+    if isinstance(admin.get("id"), int) and admin["id"] > 0:
+        recipients.add(admin["id"])
+    recipients = sorted(recipients)
     payload = await file.read(20 * 1024 * 1024 + 1) if file else b""
     if file and len(payload) > 20 * 1024 * 1024:
         raise HTTPException(413, "Максимальный размер файла — 20 МБ")
