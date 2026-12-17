@@ -7,7 +7,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "20261217_0002"
-down_revision = "0001_initial"
+down_revision = "0002_tolovgo_payments"
 branch_labels = None
 depends_on = None
 
