@@ -47,6 +47,29 @@ def upgrade():
         )
     )
 
+    details = [
+        ("Xiaomi", "Redmi 17", "Экран 6.9″ с частотой 120 Гц; основная камера 50 МП; аккумулятор 7500 мА·ч; быстрая зарядка 45 Вт; 4G; USB-C. Глобальная версия."),
+        ("Xiaomi", "Redmi Note 17", "AMOLED-дисплей с высокой частотой обновления; основная камера 50 МП; фронтальная камера 16 МП; аккумулятор увеличенной ёмкости; быстрая зарядка; 4G/5G зависит от версии. Уточняйте региональную модификацию."),
+        ("Samsung", "Galaxy A18", "6.7″ Super AMOLED FHD+ 90 Гц; Exynos, 8-ядерный; камеры 50+5+2 МП; фронтальная 13 МП; аккумулятор 5000 мА·ч; IP64; поддержка NFC зависит от региона."),
+        ("Samsung", "Galaxy A17", "6.7″ Super AMOLED FHD+ 90 Гц; основная камера 50 МП с оптической стабилизацией, 5 МП ультраширокая и 2 МП макро; фронтальная 13 МП; аккумулятор 5000 мА·ч; зарядка 25 Вт."),
+        ("HONOR", "X9d", "6.79″ AMOLED 120 Гц; Snapdragon 6 Gen 4; основная камера 108 МП; фронтальная 16 МП; аккумулятор 8300 мА·ч; зарядка 66 Вт; усиленная защита корпуса и влаги."),
+        ("HONOR", "X8e", "AMOLED-дисплей; основная камера высокого разрешения; фронтальная камера для селфи; аккумулятор для повседневного использования; USB-C и NFC зависят от региональной версии. Проверьте точную комплектацию перед продажей."),
+        ("Xiaomi", "Redmi Note 15 Pro", "6.77″ AMOLED 120 Гц; MediaTek Helio G200-Ultra (версия 4G); основная камера 200 МП с OIS; аккумулятор 6500 мА·ч; зарядка 45 Вт; NFC зависит от региона."),
+        ("Apple", "iPhone 14", "6.1″ Super Retina XDR OLED; чип A15 Bionic; основная система камер 12+12 МП; фронтальная TrueDepth 12 МП; Face ID; 5G; Lightning; MagSafe; защита IP68."),
+        ("Apple", "iPhone 15", "6.1″ Super Retina XDR OLED с Dynamic Island; чип A16 Bionic; основная камера 48 МП и ультраширокая 12 МП; фронтальная 12 МП; USB-C; 5G; Face ID; защита IP68."),
+        ("Apple", "iPhone 16", "6.1″ Super Retina XDR OLED с Dynamic Island; чип A18; камеры 48 МП Fusion и 12 МП ультраширокая; Camera Control и Action Button; USB-C; 5G; Face ID; защита IP68."),
+    ]
+    product_details = sa.table(
+        "products", sa.column("brand", sa.String), sa.column("model", sa.String),
+        sa.column("description", sa.Text),
+    )
+    for brand, model, description in details:
+        op.get_bind().execute(
+            product_details.update()
+            .where(product_details.c.brand == brand, product_details.c.model == model)
+            .values(description=description)
+        )
+
 
 def downgrade():
     pass
