@@ -1,6 +1,6 @@
 from decimal import Decimal
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class VariantIn(BaseModel):
@@ -19,6 +19,20 @@ class ProductCreate(BaseModel):
     image_url: str | None = None
     gallery_images: list[str] = Field(default_factory=list, max_length=20)
     variants: list[VariantIn] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_battery_health(self):
+        value = (self.specifications or {}).get("battery_health", "").strip()
+        if self.condition == "new":
+            self.specifications["battery_health"] = "100"
+        else:
+            try:
+                health = float(value)
+            except (TypeError, ValueError):
+                raise ValueError("Для б/у устройства укажите здоровье аккумулятора от 70 до 100%")
+            if not 70 <= health <= 100:
+                raise ValueError("Здоровье аккумулятора б/у устройства должно быть от 70 до 100%")
+        return self
 
 
 class VariantOut(VariantIn):
@@ -79,3 +93,17 @@ class ProductUpdate(BaseModel):
     specifications: dict[str, str] = Field(default_factory=dict)
     condition: Literal["new", "used"] = "new"
     variants: list[VariantEditIn] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_battery_health(self):
+        value = (self.specifications or {}).get("battery_health", "").strip()
+        if self.condition == "new":
+            self.specifications["battery_health"] = "100"
+        else:
+            try:
+                health = float(value)
+            except (TypeError, ValueError):
+                raise ValueError("Для б/у устройства укажите здоровье аккумулятора от 70 до 100%")
+            if not 70 <= health <= 100:
+                raise ValueError("Здоровье аккумулятора б/у устройства должно быть от 70 до 100%")
+        return self
