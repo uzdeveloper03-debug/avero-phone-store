@@ -275,7 +275,7 @@ export default function App() {
         const existing = product.variants.map(v => ({ id: v.id, color: v.color, storage_gb: String(v.storage_gb),
           ram_gb: String(v.ram_gb), price_uzs: String(v.price_uzs) }));
         const isIPhone17ProMax = product.brand.toLowerCase() === "apple" &&
-          product.model.toLowerCase().replace(/\\s+/g, " ").includes("iphone 17 pro max");
+          product.model.toLowerCase().replace(/\s+/g, " ").includes("iphone 17 pro max");
         if (isIPhone17ProMax && existing.length === 1 && existing[0].color.toLowerCase() === "black") {
           const base = existing[0];
           return [base, ...["Deep Blue", "Silver", "Cosmic Orange"].map(color => ({
