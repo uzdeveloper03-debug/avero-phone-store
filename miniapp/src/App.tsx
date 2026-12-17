@@ -81,7 +81,6 @@ export default function App() {
   const [downPayments, setDownPayments] = useState<Record<number, string>>({});
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
   const [mainPhotoFile, setMainPhotoFile] = useState<File | null>(null);
-  const [galleryPhotoFiles, setGalleryPhotoFiles] = useState<File[]>([]);
   const [productForm, setProductForm] = useState<{brand:string;model:string;description:string;condition:string;image_url:string;variants:ProductFormVariant[]}>({
     brand: "", model: "", description: "", condition: "new", image_url: "",
     variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }]
@@ -254,16 +253,16 @@ export default function App() {
     setProductForm({
       brand: product.brand, model: product.model, description: product.description || "",
       condition: product.condition || "new", image_url: product.image_url || "",
-      variants: product.variants.map(v => ({ id: v.id, color: v.color, storage_gb: String(v.storage_gb),
+      variants: [product.variants[0]].filter(Boolean).map(v => ({ id: v.id, color: v.color, storage_gb: String(v.storage_gb),
         ram_gb: String(v.ram_gb), price_uzs: String(v.price_uzs) }))
     });
-    setMainPhotoFile(null); setGalleryPhotoFiles([]);
+    setMainPhotoFile(null);
     setAdminNotice("Редактирование товара " + product.brand + " " + product.model);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function resetProductForm() {
-    setEditingProductId(null); setMainPhotoFile(null); setGalleryPhotoFiles([]);
+    setEditingProductId(null); setMainPhotoFile(null);
     setProductForm({ brand: "", model: "", description: "", condition: "new", image_url: "",
       variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }] });
   }
@@ -290,7 +289,6 @@ export default function App() {
       });
       const productId = editingProductId || saved.id;
       if (mainPhotoFile) await uploadProductPhoto(productId, mainPhotoFile, "main");
-      for (const photo of galleryPhotoFiles) await uploadProductPhoto(productId, photo, "gallery");
       resetProductForm();
       setAdminNotice(editingProductId ? "Изменения и фотографии товара сохранены." : "Товар добавлен в каталог.");
       await loadAdmin(); await loadProducts();
@@ -412,16 +410,24 @@ export default function App() {
           <div className="form-grid"><input required placeholder="Бренд (Apple)" value={productForm.brand} onChange={e => setProductForm({...productForm,brand:e.target.value})} /><input required placeholder="Модель (iPhone 16 Pro)" value={productForm.model} onChange={e => setProductForm({...productForm,model:e.target.value})} /></div>
           <label className="photo-upload-label">Главное фото · JPG, PNG или WEBP<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setMainPhotoFile(e.target.files?.[0] || null)} />{mainPhotoFile && <small>Выбрано: {mainPhotoFile.name}</small>}</label><label className="photo-upload-label">Дополнительные фото галереи<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setGalleryPhotoFiles(Array.from(e.target.files || []))} />{galleryPhotoFiles.length > 0 && <small>Выбрано файлов: {galleryPhotoFiles.length}</small>}</label><input placeholder="Или ссылка на главное фото (необязательно)" value={productForm.image_url} onChange={e => setProductForm({...productForm,image_url:e.target.value})} />
           <input placeholder="Описание" value={productForm.description} onChange={e => setProductForm({...productForm,description:e.target.value})} />
-          <div className="form-grid"><select value={productForm.condition} onChange={e => setProductForm({...productForm,condition:e.target.value})}><option value="new">Новый</option><option value="used">Б/У</option></select><span className="variant-label">Варианты товара</span></div>
-          {productForm.variants.map((variant,index) => <div className="variant-editor" key={index}>
-            <div className="variant-editor-head"><b>Вариант {index + 1}</b>{productForm.variants.length > 1 && <button type="button" onClick={() => setProductForm({...productForm,variants:productForm.variants.filter((_,i)=>i!==index)})}>Удалить</button>}</div>
-            <input required placeholder="Цвет" value={variant.color} onChange={e => updateVariant(index,"color",e.target.value)} />
-            <div className="form-grid three"><input required type="number" min="1" placeholder="Память GB" value={variant.storage_gb} onChange={e => updateVariant(index,"storage_gb",e.target.value)} /><input required type="number" min="1" placeholder="RAM GB" value={variant.ram_gb} onChange={e => updateVariant(index,"ram_gb",e.target.value)} /><input required type="number" min="1" placeholder="Цена UZS" value={variant.price_uzs} onChange={e => updateVariant(index,"price_uzs",e.target.value)} /></div>
-          </div>)}
-          <button type="button" className="add-variant" onClick={() => setProductForm({...productForm,variants:[...productForm.variants,{color:"",storage_gb:"256",ram_gb:"8",price_uzs:""}]})}><Plus size={14}/>Добавить вариант цвета / памяти</button>
+          <div className="simple-product-fields">
+            <input required placeholder="Бренд · например Apple" value={productForm.brand} onChange={e => setProductForm({...productForm,brand:e.target.value})} />
+            <input required placeholder="Модель · например iPhone 17 Pro" value={productForm.model} onChange={e => setProductForm({...productForm,model:e.target.value})} />
+            <textarea placeholder="Краткое описание и характеристики" rows={4} value={productForm.description} onChange={e => setProductForm({...productForm,description:e.target.value})} />
+            <label className="photo-upload-label">Фотография товара<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setMainPhotoFile(e.target.files?.[0] || null)} />{mainPhotoFile && <small>{mainPhotoFile.name}</small>}</label>
+            <div className="simple-variant-title">Цена и комплектация</div>
+            {productForm.variants.slice(0,1).map((variant,index) => <div className="simple-variant-fields" key={index}>
+              <input required placeholder="Цвет" value={variant.color} onChange={e => updateVariant(index,"color",e.target.value)} />
+              <div className="form-grid three">
+                <input required type="number" min="1" placeholder="Память, GB" value={variant.storage_gb} onChange={e => updateVariant(index,"storage_gb",e.target.value)} />
+                <input required type="number" min="1" placeholder="RAM, GB" value={variant.ram_gb} onChange={e => updateVariant(index,"ram_gb",e.target.value)} />
+                <input required type="number" min="1" placeholder="Цена, сум" value={variant.price_uzs} onChange={e => updateVariant(index,"price_uzs",e.target.value)} />
+              </div>
+            </div>)}
+          </div>
           <button className="choose" disabled={productSaving}>{productSaving ? "Сохраняем…" : editingProductId ? "Сохранить изменения" : "Добавить в каталог"}</button>
         </form>
-        <div className="admin-block-title"><h2>Каталог · {adminProducts.length}</h2></div>
+        <div className="admin-block-title"><h2>Мои товары · {adminProducts.length}</h2><span className="admin-hint">Нажми «Изменить», чтобы обновить карточку</span></div>
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className="icon-button" aria-label="Редактировать товар" onClick={() => editProduct(p)}>Изменить</button><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
