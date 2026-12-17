@@ -15,6 +15,7 @@ def upgrade():
         sa.column("model", sa.String),
         sa.column("image_url", sa.String),
         sa.column("gallery_images", sa.JSON),
+        sa.column("description", sa.Text),
     )
     op.get_bind().execute(
         products.update()
