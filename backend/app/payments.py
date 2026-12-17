@@ -49,6 +49,8 @@ def create_checkout(amount: int, order_id: int) -> dict:
         raise HTTPException(503, "Live mode requires a production TolovGo API key")
     if not settings.public_api_url:
         raise HTTPException(503, "Public API URL is not configured")
+    if not settings.tolovgo_webhook_secret:
+        raise HTTPException(503, "TolovGo webhook secret is missing; configure it in Railway")
     try:
         response = httpx.post(
             f"{TOLOVGO_API}/create",
