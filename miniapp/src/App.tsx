@@ -35,7 +35,7 @@ const statusLabels: Record<string, string> = {
   assembling: "Собирается", courier: "Передан курьеру", delivered: "Доставлен",
   cancelled: "Отменён", approved: "Одобрена", rejected: "Отклонена"
 };
-const statusText = (value: string) => statusLabels[value] || value;
+const statusText = (value: string, lang: "ru" | "uz" = "ru") => (lang === "uz" ? ({ awaiting_payment: "Toʻlov kutilmoqda", pending: "Koʻrib chiqilmoqda", paid: "Toʻlangan", assembling: "Tayyorlanmoqda", courier: "Kuryerga topshirildi", delivered: "Yetkazildi", cancelled: "Bekor qilindi", approved: "Tasdiqlandi", rejected: "Rad etildi" } as Record<string,string>)[value] : statusLabels[value]) || value;
 const statusClass = (value: string) => ["paid", "delivered", "approved"].includes(value) ? "good" :
   ["cancelled", "rejected"].includes(value) ? "bad" : "waiting";
 
@@ -166,6 +166,8 @@ export default function App() {
     ? { home: "Главная", install: "Рассрочка", orders: "Заказы", admin: "Админ", hero: "Технологии ближе", sub: "Выбирай свой следующий смартфон", catalog: "Популярные модели", all: "Все", search: "Поиск смартфона", buy: "Купить", apply: "В рассрочку", send: "Продолжить", name: "Ваше имя", phone: "Номер телефона", address: "Адрес доставки", order: "Покупка", plan: "Рассрочка 12 мес.", close: "Закрыть" }
     : { home: "Bosh sahifa", install: "Muddatli toʻlov", orders: "Buyurtmalar", admin: "Admin", hero: "Texnologiya yaqinroq", sub: "Keyingi smartfoningizni tanlang", catalog: "Ommabop modellar", all: "Barchasi", search: "Telefon qidirish", buy: "Xarid qilish", apply: "Muddatli toʻlov", send: "Davom etish", name: "Ismingiz", phone: "Telefon raqami", address: "Yetkazib berish manzili", order: "Xarid", plan: "12 oylik toʻlov", close: "Yopish" };
 
+  const ui = lang === "uz" ? { installmentTitle:"12 oyga boʻlib toʻlash", installmentDesc:"Smartfonni tanlang va ariza yuboring. Administrator arizani koʻrib chiqib, boshlangʻich toʻlov shartlarini maʼlum qiladi.", ordersTitle:"Buyurtmalarim", ordersDesc:"Bu yerda toʻlov kutilayotgan va toʻlangan xaridlaringiz koʻrsatiladi.", emptyOrders:"Hozircha buyurtmalar yoʻq", emptyOrdersHint:"Katalogdan smartfon tanlang — rasmiylashtirilgan buyurtma shu yerda koʻrinadi.", goCatalog:"Katalogga oʻtish", loading:"Yuklanmoqda…", noProducts:"Hozircha katalogda mahsulotlar yoʻq.", noProductsInstall:"Hozircha mahsulotlar yoʻq.", more:"Batafsil", choose:"Tanlash", memory:"Xotira va konfiguratsiya", passport:"Pasport · old tomoni", consent:"Boʻlib toʻlash arizasini koʻrib chiqish uchun pasportning old tomonini qayta ishlashga roziman. Rasm shifrlanadi va faqat administratorga ochiq.", privacy:"Bu yerda bank rekvizitlari yoki karta maʼlumotlari soʻralmaydi. Toʻlov faqat himoyalangan toʻlov provayderi sahifasida amalga oshiriladi.", send:"Yuborish", sending:"Yuborilmoqda…", openTelegram:"Buyurtmani rasmiylashtirish uchun doʻkonni Telegram orqali oching.", uploadPassport:"Pasportning old tomonini yuklang va maʼlumotlarni qayta ishlashga rozilik bering.", applicationSent:"Ariza yuborildi, administrator Telegram orqali pasport rasmini oldi.", applicationSaved:"Ariza saqlandi, ammo Telegram administratorga xabar yuborilganini tasdiqlamadi. Administrator botda /start buyrugʻini bajarganini tekshiring.", orderCreated:"Buyurtma yaratildi. TolovGo sahifasida toʻlovni yakunlang. Buyurtma «Buyurtmalarim» boʻlimida koʻrinadi.", submitError:"Yuborib boʻlmadi", pay:"Toʻlash", paymentStatusPaid:"Toʻlangan", paymentStatusUnpaid:"Toʻlanmagan", orderPrefix:"BUYURTMA", orderStatus:"Buyurtma holati", awaiting:"Toʻlov kutilmoqda", assembling:"Tayyorlanmoqda", courier:"Kuryerga topshirildi", delivered:"Yetkazildi", cancelled:"Bekor qilindi", descriptionUsed:"Yaxshi ish holatidagi ishlatilgan smartfon. Sotuvdan oldin ekran, Face ID, kameralar, dinamiklar, tugmalar, batareya holati va taʼmirlash tarixi tekshiriladi.", descriptionNew:"Apple flagman smartfoni. Turli ichki xotira konfiguratsiyalari mavjud." } : { installmentTitle:"Рассрочка на 12 месяцев", installmentDesc:"Выбери смартфон и отправь заявку. Администратор рассмотрит её и сообщит условия первоначального взноса.", ordersTitle:"Мои заказы", ordersDesc:"Здесь отображаются оплаченные и ожидающие оплаты покупки.", emptyOrders:"Заказов пока нет", emptyOrdersHint:"Выбери смартфон в каталоге — он появится здесь после оформления.", goCatalog:"Перейти в каталог", loading:"Загружаем…", noProducts:"Пока нет товаров в каталоге.", noProductsInstall:"Товары пока не загружены.", more:"Подробнее", choose:"Выбрать", memory:"Память и конфигурация", passport:"Паспорт · лицевая сторона", consent:"Согласен на обработку лицевой стороны паспорта для рассмотрения заявки на рассрочку. Фото шифруется и доступно только администратору.", privacy:"Банковские реквизиты и данные карты здесь не запрашиваются. Оплата проводится только через защищённую страницу платёжного провайдера.", send:"Продолжить", sending:"Отправка…", openTelegram:"Откройте магазин через Telegram, чтобы оформить заказ.", uploadPassport:"Прикрепите лицевую сторону паспорта и подтвердите согласие на обработку данных.", applicationSent:"Заявка отправлена, администратор получил уведомление с фото паспорта в Telegram.", applicationSaved:"Заявка сохранена, но Telegram не подтвердил отправку уведомления администратору. Проверьте, что администратор запустил бота командой /start.", orderCreated:"Заказ создан. Завершите оплату на странице TolovGo. Заказ появится в разделе «Заказы».", submitError:"Не удалось отправить", pay:"Оплатить", paymentStatusPaid:"Оплачен", paymentStatusUnpaid:"Не оплачен", orderPrefix:"ЗАКАЗ", orderStatus:"Статус заказа", awaiting:"Ожидает оплаты", assembling:"Собирается", courier:"Передан курьеру", delivered:"Доставлен", cancelled:"Отменён", descriptionUsed:"Б/у смартфон в хорошем рабочем состоянии. Перед продажей проверяются экран, Face ID, камеры, динамики, кнопки, состояние аккумулятора и история ремонта.", descriptionNew:"Флагманский смартфон Apple. Доступны разные конфигурации встроенной памяти."};
+  const localizedDescription = (description: string, condition: string) => lang === "ru" ? description : condition === "used" ? ui.descriptionUsed : description.includes("Apple") ? ui.descriptionNew : description.replace("Смартфон","Smartfon").replace("смартфон","smartfon").replace("Доступны версии","Xotira variantlari mavjud").replace("Доступны конфигурации","Xotira konfiguratsiyalari mavjud").replace("Доступны разные конфигурации встроенной памяти","Turli ichki xotira konfiguratsiyalari mavjud").replace("Фото добавляется магазином.","").replace("Фото добавляет магазин.","").replace("Популярная линейка","Mashhur").replace("Популярный","Mashhur").replace("Флагман","Flagman").replace("предыдущего поколения","oldingi avlod").replace("профессиональной камерой","professional kamera bilan").replace("Доступна конфигурация","Konfiguratsiya mavjud");
   const open = (product: Product, selectedMode: "order" | "installment") => {
     setChosen(product); setVariantId(product.variants[0]?.id || 0); setMode(selectedMode); setNotice("");
     setPassportFront(null); setPassportConsent(false); setPendingApplicationId(null);
@@ -174,12 +176,12 @@ export default function App() {
   async function submitCheckout(event: FormEvent) {
     event.preventDefault();
     if (!chosen || !variantId) return;
-    if (!initData) { setNotice("Откройте магазин через Telegram, чтобы оформить заказ."); return; }
+    if (!initData) { setNotice(ui.openTelegram); return; }
     setBusy(true); setNotice("");
     try {
       if (mode === "installment") {
         if (!passportFront || !passportConsent) {
-          setNotice("Прикрепите лицевую сторону паспорта и подтвердите согласие на обработку данных.");
+          setNotice(ui.uploadPassport);
           return;
         }
         let applicationId = pendingApplicationId;
@@ -192,15 +194,15 @@ export default function App() {
         const uploadResult = await api(`/api/installment-applications/${applicationId}/documents/front`, { method: "POST", body: form });
         setPendingApplicationId(null); setPassportFront(null); setPassportConsent(false);
         setNotice(uploadResult.admin_notification_sent
-          ? "Заявка отправлена, администратор получил уведомление с фото паспорта в Telegram."
-          : "Заявка сохранена, но Telegram не подтвердил отправку уведомления администратору. Проверьте, что администратор запустил бота командой /start.");
+          ? ui.applicationSent
+          : ui.applicationSaved);
       } else {
         const order = await api("/api/orders", { method: "POST", body: JSON.stringify({ variant_id: variantId, name, phone, address }) });
         const payment = await api(`/api/orders/${order.id}/tolovgo`, { method: "POST" });
         if (payment.pay_url) webApp?.openLink ? webApp.openLink(payment.pay_url) : window.location.assign(payment.pay_url);
-        setNotice("Заказ создан. Завершите оплату на странице TolovGo. Заказ появится в разделе «Заказы».");
+        setNotice(ui.orderCreated);
       }
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Не удалось отправить"); }
+    } catch (error) { setNotice(error instanceof Error ? error.message : ui.submitError); }
     finally { setBusy(false); }
   }
 
@@ -356,7 +358,7 @@ export default function App() {
         <div className="product-info product-info-compact">
           <h3>{product.brand} {product.model}</h3>
           <strong>{prices.length > 1 ? "от " : ""}{money(startingPrice)}</strong>
-          <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? "Выбрать" : "Подробнее"}<ChevronRight size={16} /></button>
+          <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? ui.choose : ui.more}<ChevronRight size={16} /></button>
         </div>
       </article>
     );
@@ -366,12 +368,12 @@ export default function App() {
     <article className="order-card" key={order.id}>
       <div className="order-photo">{order.image_url ? <img src={order.image_url} alt={order.model} loading="lazy" decoding="async" /> : <Smartphone size={42} />}</div>
       <div className="order-main">
-        <div className="order-top"><span>ЗАКАЗ #{order.id}</span><span className={`status ${statusClass(order.payment_status)}`}>{order.payment_status === "paid" ? "Оплачен" : "Не оплачен"}</span></div>
+        <div className="order-top"><span>{ui.orderPrefix} #{order.id}</span><span className={`status ${statusClass(order.payment_status)}`}>{order.payment_status === "paid" ? ui.paymentStatusPaid : ui.paymentStatusUnpaid}</span></div>
         <h3>{order.brand} {order.model}</h3>
         <p>{order.color} · {order.storage_gb} GB · RAM {order.ram_gb} GB</p>
         <strong>{money(order.amount_uzs)}</strong>
-        <div className="order-bottom"><span className={`status ${statusClass(order.status)}`}>{statusText(order.status)}</span>{!admin && order.payment_status !== "paid" && <button className="pay-button" onClick={() => payOrder(order.id)}>Оплатить <ExternalLink size={13} /></button>}</div>
-        {admin && <div className="admin-order-control"><label>Статус заказа</label><select value={order.status} onChange={e => changeOrderStatus(order.id, e.target.value)}><option value="awaiting_payment">Ожидает оплаты</option><option value="assembling">Собирается</option><option value="courier">Передан курьеру</option><option value="delivered">Доставлен</option><option value="cancelled">Отменён</option></select></div>}
+        <div className="order-bottom"><span className={`status ${statusClass(order.status)}`}>{statusText(order.status, lang)}</span>{!admin && order.payment_status !== "paid" && <button className="pay-button" onClick={() => payOrder(order.id)}>{ui.pay} <ExternalLink size={13} /></button>}</div>
+        {admin && <div className="admin-order-control"><label>{ui.orderStatus}</label><select value={order.status} onChange={e => changeOrderStatus(order.id, e.target.value)}><option value="awaiting_payment">{ui.awaiting}</option><option value="assembling">{ui.assembling}</option><option value="courier">{ui.courier}</option><option value="delivered">{ui.delivered}</option><option value="cancelled">{ui.cancelled}</option></select></div>}
       </div>
     </article>
   );
@@ -386,20 +388,20 @@ export default function App() {
       <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{t.hero}<br /><span>в твоём стиле.</span></h1><p>{t.sub}</p><div className="orb orb1" /><div className="orb orb2" /><div className="hero-foot">НОВАЯ КОЛЛЕКЦИЯ <ChevronRight size={15} /></div></section>
       <div className="categories">{[t.all, ...Array.from(new Set(products.map(p => p.brand)))].map(item => <button key={item} className={category === (item === t.all ? "Все" : item) ? "active" : ""} onClick={() => setCategory(item === t.all ? "Все" : item)}>{item}</button>)}</div>
       <div className="section-title"><div><small>CURATED FOR YOU</small><h2>{t.catalog}</h2></div><span>{filtered.length} моделей</span></div>
-      {productsLoading ? <div className="empty-state"><RefreshCw className="spin" />Загружаем каталог…</div> : apiError ? <div className="empty-state error">{apiError}<button className="retry" onClick={loadProducts}>Повторить</button></div> : filtered.length ? <div className="products">{filtered.map(p => productCard(p))}</div> : <div className="empty-state">Пока нет товаров в каталоге.</div>}
+      {productsLoading ? <div className="empty-state"><RefreshCw className="spin" />{ui.loading}</div> : apiError ? <div className="empty-state error">{apiError}<button className="retry" onClick={loadProducts}>Повторить</button></div> : filtered.length ? <div className="products">{filtered.map(p => productCard(p))}</div> : <div className="empty-state">{ui.noProducts}</div>}
     </>}
 
     {tab === "install" && <section className="page-section">
-      <div className="page-heading"><small>AVERO FLEX</small><h1>Рассрочка на 12 месяцев</h1><p>Выбери смартфон и отправь заявку. Администратор рассмотрит её и сообщит условия первоначального взноса.</p></div>
-      {products.length ? <div className="products">{products.map(p => productCard(p, true))}</div> : <div className="empty-state">Товары пока не загружены.</div>}
+      <div className="page-heading"><small>AVERO FLEX</small><h1>{ui.installmentTitle}</h1><p>{ui.installmentDesc}</p></div>
+      {products.length ? <div className="products">{products.map(p => productCard(p, true))}</div> : <div className="empty-state">{ui.noProductsInstall}</div>}
     </section>}
 
     {tab === "orders" && <section className="page-section">
-      <div className="page-heading"><small>ЛИЧНЫЙ КАБИНЕТ</small><h1>Мои заказы</h1><p>Здесь отображаются оплаченные и ожидающие оплаты покупки.</p></div>
+      <div className="page-heading"><small>ЛИЧНЫЙ КАБИНЕТ</small><h1>{ui.ordersTitle}</h1><p>{ui.ordersDesc}</p></div>
       {apiError && <div className="inline-error">{apiError}</div>}
       {ordersLoading ? <div className="empty-state"><RefreshCw className="spin" />Загружаем заказы…</div> :
         orders.length ? <div className="order-list">{orders.map(o => orderCard(o))}</div> :
-        <div className="empty-state"><Package size={34} /><b>Заказов пока нет</b><span>Выбери смартфон в каталоге — он появится здесь после оформления.</span><button className="retry" onClick={() => setTab("home")}>Перейти в каталог</button></div>}
+        <div className="empty-state"><Package size={34} /><b>{ui.emptyOrders}</b><span>{ui.emptyOrdersHint}</span><button className="retry" onClick={() => setTab("home")}>{ui.goCatalog}</button></div>}
     </section>}
 
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
@@ -463,10 +465,10 @@ export default function App() {
     {passportPreview && <div className="overlay" onClick={closePassportPreview}><section className="checkout passport-preview" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={closePassportPreview}><X /></button><small>AVERO · ЗАЩИЩЁННЫЙ ДОКУМЕНТ</small><h2>Паспорт · заявка #{passportPreview.id}</h2><img src={passportPreview.url} alt="Лицевая сторона паспорта" /><a className="choose" href={passportPreview.url} download={passportPreview.filename}>Скачать изображение</a></section></div>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
-      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{chosenImages.slice(0, 1).map(url => <div className="gallery-slide detail-slide" key={url}><img className="gallery-main" src={optimizedImage(url, 760)} alt={`${chosen.brand} ${chosen.model} · все цвета`} loading="eager" decoding="async" fetchPriority="high" /></div>)}</div><div className="detail-color-swatches" aria-label="Выберите цвет">{chosenColors.map((color, index) => <button type="button" key={color} className={currentColor === color ? "active" : ""} onClick={() => selectColor(color)} aria-label={`Выбрать цвет ${color}`} title={color}><span className="detail-color-dot" style={{ backgroundColor: colorHex(color) }} /></button>)}</div><p className="product-description">{chosen.description}</p>
+      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{chosenImages.slice(0, 1).map(url => <div className="gallery-slide detail-slide" key={url}><img className="gallery-main" src={optimizedImage(url, 760)} alt={`${chosen.brand} ${chosen.model} · все цвета`} loading="eager" decoding="async" fetchPriority="high" /></div>)}</div><div className="detail-color-swatches" aria-label="Выберите цвет">{chosenColors.map((color, index) => <button type="button" key={color} className={currentColor === color ? "active" : ""} onClick={() => selectColor(color)} aria-label={`Выбрать цвет ${color}`} title={color}><span className="detail-color-dot" style={{ backgroundColor: colorHex(color) }} /></button>)}</div><p className="product-description">{localizedDescription(chosen.description, chosen.condition)}</p>
       <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>
-      <label>Память и конфигурация</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{variantsForColor.map(v => <option value={v.id} key={v.id}>{v.storage_gb} GB · {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
-      <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} />{mode === "installment" && <div className="passport-fields"><label>Паспорт · лицевая сторона<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportFront(e.target.files?.[0] || null)} /></label>{passportFront && <small>{passportFront.name}</small>}<label className="privacy-consent"><input required type="checkbox" checked={passportConsent} onChange={e => setPassportConsent(e.target.checked)} />Согласен на обработку лицевой стороны паспорта для рассмотрения заявки на рассрочку. Фото шифруется и доступно только администратору.</label><p>Банковские реквизиты и данные карты здесь не запрашиваются. Оплата проводится только через защищённую страницу платёжного провайдера.</p></div>}<button className="choose" disabled={busy}>{busy ? "Отправка…" : t.send}</button></form>{notice && <p className="notice">{notice}</p>}
+      <label>{ui.memory}</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{variantsForColor.map(v => <option value={v.id} key={v.id}>{v.storage_gb} GB · {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
+      <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} />{mode === "installment" && <div className="passport-fields"><label>{ui.passport}<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportFront(e.target.files?.[0] || null)} /></label>{passportFront && <small>{passportFront.name}</small>}<label className="privacy-consent"><input required type="checkbox" checked={passportConsent} onChange={e => setPassportConsent(e.target.checked)} />{ui.consent}</label><p>{ui.privacy}</p></div>}<button className="choose" disabled={busy}>{busy ? ui.sending : ui.send}</button></form>{notice && <p className="notice">{notice}</p>}
     </section></div>}
 
     <nav>
