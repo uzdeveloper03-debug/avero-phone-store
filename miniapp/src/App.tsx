@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search, SlidersHorizontal, Smartphone, CreditCard, Package, Home, ChevronRight,
   Globe2, X, ShieldCheck, Plus, RefreshCw, Check, Ban,
@@ -61,8 +61,6 @@ export default function App() {
   const [category, setCategory] = useState("Все");
   const [chosen, setChosen] = useState<Product | null>(null);
   const [variantId, setVariantId] = useState(0);
-  const [galleryIndex, setGalleryIndex] = useState(0);
-  const detailGalleryRef = useRef<HTMLDivElement | null>(null);
   const [mode, setMode] = useState<"order" | "installment">("order");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
