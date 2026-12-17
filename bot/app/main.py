@@ -99,7 +99,7 @@ async def main() -> None:
             async with httpx.AsyncClient(timeout=30) as client:
                 response = await client.post(
                     f"{api_url}/api/internal/start-banner",
-                    headers={"X-Admin-Api-Token": admin_api_token},
+                    headers={"X-Bot-Api-Token": internal_api_token},
                     files={"file": ("avero-start-banner.jpg", image_data, "image/jpeg")},
                 )
                 response.raise_for_status()
