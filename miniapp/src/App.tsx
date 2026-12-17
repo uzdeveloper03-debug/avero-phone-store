@@ -19,7 +19,7 @@ type AdminOrder = StoreOrder & { customer: string; phone: string; address: strin
 type Application = {
   id: number; customer: string; phone: string; address: string; variant_id: number;
   username: string | null; telegram_id: number | null; product: string; color: string;
-  storage_gb: number; ram_gb: number; passport_front_uploaded?: boolean; passport_back_uploaded?: boolean;
+  storage_gb: number; ram_gb: number; passport_front_uploaded?: boolean;
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
@@ -66,7 +66,6 @@ export default function App() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [passportFront, setPassportFront] = useState<File | null>(null);
-  const [passportBack, setPassportBack] = useState<File | null>(null);
   const [passportConsent, setPassportConsent] = useState(false);
   const [pendingApplicationId, setPendingApplicationId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -149,7 +148,7 @@ export default function App() {
 
   const open = (product: Product, selectedMode: "order" | "installment") => {
     setChosen(product); setVariantId(product.variants[0]?.id || 0); setMode(selectedMode); setNotice("");
-    setPassportFront(null); setPassportBack(null); setPassportConsent(false); setPendingApplicationId(null);
+    setPassportFront(null); setPassportConsent(false); setPendingApplicationId(null);
   };
 
   async function submitCheckout(event: FormEvent) {
@@ -159,8 +158,8 @@ export default function App() {
     setBusy(true); setNotice("");
     try {
       if (mode === "installment") {
-        if (!passportFront || !passportBack || !passportConsent) {
-          setNotice("Прикрепите обе стороны паспорта и подтвердите согласие на обработку данных.");
+        if (!passportFront || !passportConsent) {
+          setNotice("Прикрепите лицевую сторону паспорта и подтвердите согласие на обработку данных.");
           return;
         }
         let applicationId = pendingApplicationId;
@@ -169,12 +168,10 @@ export default function App() {
           applicationId = application.id;
           setPendingApplicationId(applicationId);
         }
-        for (const [side, file] of [["front", passportFront], ["back", passportBack]] as const) {
-          const form = new FormData(); form.append("file", file);
-          await api(`/api/installment-applications/${applicationId}/documents/${side}`, { method: "POST", body: form });
-        }
-        setPendingApplicationId(null); setPassportFront(null); setPassportBack(null); setPassportConsent(false);
-        setNotice("Заявка и обе стороны паспорта отправлены. Документы доступны только администратору и удаляются после решения.");
+        const form = new FormData(); form.append("file", passportFront);
+        await api(`/api/installment-applications/${applicationId}/documents/front`, { method: "POST", body: form });
+        setPendingApplicationId(null); setPassportFront(null); setPassportConsent(false);
+        setNotice("Заявка и лицевая сторона паспорта отправлены. Фото доступно только администратору и удаляется после решения.");
       } else {
         const order = await api("/api/orders", { method: "POST", body: JSON.stringify({ variant_id: variantId, name, phone, address }) });
         const payment = await api(`/api/orders/${order.id}/tolovgo`, { method: "POST" });
@@ -351,14 +348,14 @@ export default function App() {
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
       {!adminLoading && adminSection === "orders" && <><div className="admin-block-title"><h2>Все заказы · {adminOrders.length}</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>{adminOrders.length ? <div className="order-list">{adminOrders.map(o => <div className="admin-order-entry" key={o.id}>{orderCard(o,true)}<div className="admin-customer">{o.customer} · {o.phone}<br />{o.address}</div></div>)}</div> : <div className="empty-state">Заказов пока нет.</div>}</>}
-      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Скачать паспорт · лицевая</button> : <span>Лицевая сторона не загружена</span>}{a.passport_back_uploaded ? <button onClick={() => downloadPassport(a.id,"back")}>Скачать паспорт · оборотная</button> : <span>Оборотная сторона не загружена</span>}</div>{a.status === "pending" && !(a.passport_front_uploaded && a.passport_back_uploaded) ? <p className="document-waiting">Для решения нужны обе стороны паспорта.</p> : null}{a.status === "pending" && a.passport_front_uploaded && a.passport_back_uploaded ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
+      {!adminLoading && adminSection === "applications" && <><div className="admin-block-title"><h2>Заявки · {applications.length}</h2></div>{applications.length ? <div className="application-list">{applications.map(a => <article className="application-card" key={a.id}><div className="order-top"><b>ЗАЯВКА #{a.id}</b><span className={`status ${statusClass(a.status)}`}>{statusText(a.status)}</span></div><h3>{a.customer}</h3><p>{a.username ? <a href={`https://t.me/${a.username}`} target="_blank" rel="noreferrer">@{a.username}</a> : a.telegram_id ? <a href={`tg://user?id=${a.telegram_id}`}>Открыть Telegram · ID {a.telegram_id}</a> : "Telegram-профиль не найден"} · {a.phone}</p><p>{a.product} · {a.color} · {a.storage_gb} GB / RAM {a.ram_gb} GB · {a.term_months} месяцев</p><p>{a.address}</p><div className="document-actions">{a.passport_front_uploaded ? <button onClick={() => downloadPassport(a.id,"front")}>Скачать паспорт · лицевая</button> : <span>Лицевая сторона не загружена</span>}</div>{a.status === "pending" && !a.passport_front_uploaded ? <p className="document-waiting">Для решения нужна лицевая сторона паспорта.</p> : null}{a.status === "pending" && a.passport_front_uploaded ? <><input className="down-payment" type="number" min="1" placeholder="Первоначальный взнос, UZS" value={downPayments[a.id] || ""} onChange={e => setDownPayments({...downPayments,[a.id]:e.target.value})} /><div className="decision-actions"><button onClick={() => decideApplication(a.id,"approved")}><Check size={15} />Одобрить</button><button onClick={() => decideApplication(a.id,"rejected")}><Ban size={15} />Отклонить</button></div></> : a.down_payment_uzs && <strong>Первоначальный взнос: {money(a.down_payment_uzs)}</strong>}</article>)}</div> : <div className="empty-state">Заявок на рассрочку пока нет.</div>}</>}
     </section>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
       <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{(chosen.gallery_images?.length ? chosen.gallery_images : chosen.image_url ? [chosen.image_url] : []).map((url, i) => <div className="gallery-slide detail-slide" key={`${url}-${i}`}><img src={url} alt={`${chosen.model} фото ${i + 1}`} loading={i === 0 ? "eager" : "lazy"} decoding="async" /><span className="photo-watermark">AVERO</span></div>)}</div><p className="product-description">{chosen.description}</p>
       <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>
       <label>Вариант</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{chosen.variants.map(v => <option value={v.id} key={v.id}>{v.color} · {v.storage_gb} GB / {v.ram_gb} GB RAM · {money(v.price_uzs)}</option>)}</select>
-      <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} />{mode === "installment" && <div className="passport-fields"><label>Паспорт · лицевая сторона<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportFront(e.target.files?.[0] || null)} /></label>{passportFront && <small>{passportFront.name}</small>}<label>Паспорт · оборотная сторона<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportBack(e.target.files?.[0] || null)} /></label>{passportBack && <small>{passportBack.name}</small>}<label className="privacy-consent"><input required type="checkbox" checked={passportConsent} onChange={e => setPassportConsent(e.target.checked)} />Согласен на обработку изображений паспорта для рассмотрения заявки на рассрочку. Файлы зашифрованы и доступны только администратору.</label><p>Банковские реквизиты и данные карты здесь не запрашиваются. Оплата проводится только через защищённую страницу платёжного провайдера.</p></div>}<button className="choose" disabled={busy}>{busy ? "Отправка…" : t.send}</button></form>{notice && <p className="notice">{notice}</p>}
+      <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} />{mode === "installment" && <div className="passport-fields"><label>Паспорт · лицевая сторона<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportFront(e.target.files?.[0] || null)} /></label>{passportFront && <small>{passportFront.name}</small>}<label className="privacy-consent"><input required type="checkbox" checked={passportConsent} onChange={e => setPassportConsent(e.target.checked)} />Согласен на обработку лицевой стороны паспорта для рассмотрения заявки на рассрочку. Фото шифруется и доступно только администратору.</label><p>Банковские реквизиты и данные карты здесь не запрашиваются. Оплата проводится только через защищённую страницу платёжного провайдера.</p></div>}<button className="choose" disabled={busy}>{busy ? "Отправка…" : t.send}</button></form>{notice && <p className="notice">{notice}</p>}
     </section></div>}
 
     <nav>
