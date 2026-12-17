@@ -185,11 +185,37 @@ async def main() -> None:
             return
         await message.answer(
             "AVERO — панель администратора\n"
+            "/stats — статистика пользователей\n"
             "/orders — последние заказы\n"
             "/applications — заявки на рассрочку\n"
             "/orderstatus ID assembling|courier|delivered|cancelled\n"
             "/decision ID approved СУММА или /decision ID rejected"
         )
+
+    @dp.message(Command("stats"))
+    async def statistics(message: Message) -> None:
+        if not is_admin(message, admin_ids):
+            return
+        try:
+            data = await api_request("GET", "/api/admin/statistics")
+            languages = data.get("languages") or []
+            language_lines = [
+                f"• {item.get('language') or 'не указан'}: {item.get('count', 0)}"
+                for item in languages
+            ]
+            language_text = "\n".join(language_lines) if language_lines else "• Пока нет данных"
+            await message.answer(
+                "📊 AVERO — статистика пользователей\n\n"
+                f"👥 Всего пользователей: {data.get('total_users', 0)}\n"
+                f"🟢 Активны за 24 часа: {data.get('active_24h', 0)}\n"
+                f"📅 Активны за 7 дней: {data.get('active_7d', 0)}\n\n"
+                f"🆕 Новые сегодня: {data.get('new_today', 0)}\n"
+                f"Новые за 7 дней: {data.get('new_7d', 0)}\n"
+                f"Новые за 30 дней: {data.get('new_30d', 0)}\n\n"
+                f"🌐 Языки Telegram:\n{language_text}"
+            )
+        except (httpx.HTTPError, RuntimeError, ValueError, KeyError) as exc:
+            await message.answer(f"Не удалось загрузить статистику: {type(exc).__name__}")
 
     @dp.message(Command("orders"))
     async def orders(message: Message) -> None:
