@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401
 from app.core.config import get_settings
 from app.db import Base, engine, get_db
-from app.models import BotAsset, Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
+from app.models import BotAsset, BotSetting, Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_event, verify_tolovgo_signature
 from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn
 from app.security import require_admin, require_telegram_user
@@ -49,6 +49,43 @@ def dev_schema():
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "avero-api"}
+
+
+def read_bot_settings(db: Session) -> dict[str, str]:
+    rows = db.scalars(select(BotSetting)).all()
+    values = {row.key: row.value for row in rows}
+    return {"sell_phone_url": values.get("sell_phone_url", ""),
+            "support_username": values.get("support_username", "")}
+
+
+@app.get("/api/internal/bot-settings")
+def internal_bot_settings(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    return read_bot_settings(db)
+
+
+@app.get("/api/admin/bot-settings")
+def admin_bot_settings(db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    return read_bot_settings(db)
+
+
+@app.patch("/api/admin/bot-settings")
+def update_admin_bot_settings(payload: dict, db: Session = Depends(get_db),
+                              admin: dict = Depends(require_admin)):
+    sell_url = str(payload.get("sell_phone_url", "")).strip()
+    support_username = str(payload.get("support_username", "")).strip().lstrip("@")
+    if sell_url and not (sell_url.startswith("https://") or sell_url.startswith("http://")):
+        raise HTTPException(422, "Ссылка «Продать телефон» должна начинаться с https://")
+    if support_username and ("/" in support_username or " " in support_username):
+        raise HTTPException(422, "Укажите только Telegram username без @")
+    values = {"sell_phone_url": sell_url, "support_username": support_username}
+    for key, value in values.items():
+        row = db.scalar(select(BotSetting).where(BotSetting.key == key))
+        if row is None:
+            db.add(BotSetting(key=key, value=value))
+        else:
+            row.value = value
+    db.commit()
+    return values
 
 
 @app.get("/api/internal/start-banner")
