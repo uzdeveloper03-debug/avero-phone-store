@@ -24,6 +24,7 @@ type Application = {
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
 type BotSettings = { sell_phone_url: string; support_username: string };
+type UserStatistics = { total_users: number; active_24h: number; active_7d: number; new_today: number; new_7d: number; new_30d: number; languages: { language: string; count: number }[]; daily_registrations: { date: string; count: number }[]; updated_at: string };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
@@ -58,7 +59,7 @@ export default function App() {
   const [apiError, setApiError] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
-  const [adminSection, setAdminSection] = useState<"overview" | "products" | "orders" | "applications" | "settings">("overview");
+  const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "products" | "orders" | "applications" | "settings">("overview");
   const [lang, setLang] = useState<"ru" | "uz">("ru");
   const [category, setCategory] = useState("Все");
   const [chosen, setChosen] = useState<Product | null>(null);
@@ -74,7 +75,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [orders, setOrders] = useState<StoreOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
-  const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([]);
+  const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([]);\n  const [userStatistics, setUserStatistics] = useState<UserStatistics | null>(null);
   const [applications, setApplications] = useState<Application[]>([]);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
@@ -124,10 +125,10 @@ export default function App() {
     setAdminLoading(true);
     setAdminError("");
     try {
-      const [o, a, p, settings] = await Promise.all([
-        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"), api("/api/admin/bot-settings")
+      const [o, a, p, settings, stats] = await Promise.all([
+        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"), api("/api/admin/bot-settings"), api("/api/admin/statistics")
       ]);
-      setAdminOrders(o); setApplications(a); setAdminProducts(p); setBotSettings({ sell_phone_url: settings?.sell_phone_url || "", support_username: settings?.support_username || "" });
+      setAdminOrders(o); setApplications(a); setAdminProducts(p); setBotSettings({ sell_phone_url: settings?.sell_phone_url || "", support_username: settings?.support_username || "" }); setUserStatistics(stats);
     } catch (error) {
       setAdminError(error instanceof Error ? error.message : "Не удалось загрузить панель");
     } finally { setAdminLoading(false); }
@@ -418,7 +419,7 @@ export default function App() {
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
       <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
       <div className="admin-tabs">
-        {([["overview","Обзор"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
+        {([["overview","Обзор"],["statistics","Статистика"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
           <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
       </div>
       {adminError && <div className="inline-error">{adminError}</div>}
@@ -433,6 +434,20 @@ export default function App() {
         </div>
         <div className="admin-shortcuts"><button onClick={() => setAdminSection("orders")}><Package />Управление заказами<ChevronRight /></button><button onClick={() => setAdminSection("applications")}><CreditCard />Заявки на рассрочку<ChevronRight /></button><button onClick={() => setAdminSection("products")}><Box />Каталог товаров<ChevronRight /></button></div>
         <button className="refresh-button" onClick={loadAdmin}><RefreshCw size={15} />Обновить данные</button>
+      </>}
+      {!adminLoading && adminSection === "statistics" && userStatistics && <>
+        <div className="admin-block-title"><h2>Аудитория Telegram</h2><button className="icon-button" onClick={loadAdmin}><RefreshCw size={16} /></button></div>
+        <div className="user-stat-grid">
+          <article className="user-stat-card featured"><span>Всего пользователей</span><strong>{userStatistics.total_users.toLocaleString("ru-RU")}</strong><small>Зарегистрированы в боте</small></article>
+          <article className="user-stat-card"><span>Активны за 24 часа</span><strong>{userStatistics.active_24h.toLocaleString("ru-RU")}</strong><small>Открывали бота или Mini App</small></article>
+          <article className="user-stat-card"><span>Активны за 7 дней</span><strong>{userStatistics.active_7d.toLocaleString("ru-RU")}</strong><small>Уникальные пользователи</small></article>
+          <article className="user-stat-card"><span>Новые сегодня</span><strong>{userStatistics.new_today.toLocaleString("ru-RU")}</strong><small>Первые запуски</small></article>
+          <article className="user-stat-card"><span>Новые за 7 дней</span><strong>{userStatistics.new_7d.toLocaleString("ru-RU")}</strong><small>Регистрации</small></article>
+          <article className="user-stat-card"><span>Новые за 30 дней</span><strong>{userStatistics.new_30d.toLocaleString("ru-RU")}</strong><small>Регистрации</small></article>
+        </div>
+        <div className="user-stat-panel"><h3>Регистрации за последние 7 дней</h3><div className="user-stat-bars">{userStatistics.daily_registrations.map(day => <div className="user-stat-bar-col" key={day.date}><strong>{day.count}</strong><div className="user-stat-bar-track"><i style={{height: `${Math.max(4, day.count / Math.max(1, ...userStatistics.daily_registrations.map(d => d.count)) * 100)}%`}} /></div><small>{new Date(day.date + "T00:00:00").toLocaleDateString("ru-RU",{day:"2-digit",month:"2-digit"})}</small></div>)}</div></div>
+        <div className="user-stat-panel"><h3>Языки Telegram</h3>{userStatistics.languages.length ? <div className="user-stat-languages">{userStatistics.languages.map(item => <div key={item.language}><span>{item.language}</span><strong>{item.count.toLocaleString("ru-RU")}</strong></div>)}</div> : <p className="admin-hint">Пока нет зарегистрированных пользователей.</p>}</div>
+        <p className="user-stat-updated">Обновлено: {new Date(userStatistics.updated_at).toLocaleString("ru-RU")}</p>
       </>}
       {!adminLoading && adminSection === "products" && <>
         <div className="admin-block-title"><h2><Plus size={18} /> {editingProductId ? "Редактировать товар" : "Добавить товар"}</h2>{editingProductId && <button type="button" className="icon-button" onClick={resetProductForm}>Отмена</button>}</div>
