@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search, SlidersHorizontal, Smartphone, CreditCard, Package, Home, ChevronRight,
   Globe2, X, ShieldCheck, Plus, RefreshCw, Check, Ban,
-  Box, Image as ImageIcon, ExternalLink
+  Box, Image as ImageIcon, ExternalLink, Users, Activity, CalendarDays, BarChart3
 } from "lucide-react";
 
 type Variant = { id: number; color: string; storage_gb: number; ram_gb: number; price_uzs: string };
@@ -24,6 +24,7 @@ type Application = {
   term_months: number; down_payment_uzs: string | null; status: string; admin_note: string;
 };
 type BotSettings = { sell_phone_url: string; support_username: string };
+type UserStatistics = { total_users: number; active_24h: number; active_7d: number; new_today: number; new_7d: number; new_30d: number; languages: { language: string; count: number }[]; daily_registrations: { date: string; count: number }[]; updated_at?: string; };
 type TelegramWebApp = { initData: string; initDataUnsafe?: { user?: { id?: number; first_name?: string } }; ready?: () => void; expand?: () => void; openLink?: (url: string) => void };
 declare global { interface Window { Telegram?: { WebApp?: TelegramWebApp } } }
 
@@ -58,7 +59,7 @@ export default function App() {
   const [apiError, setApiError] = useState("");
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
-  const [adminSection, setAdminSection] = useState<"overview" | "products" | "orders" | "applications" | "settings">("overview");
+  const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "products" | "orders" | "applications" | "settings">("overview");
   const [lang, setLang] = useState<"ru" | "uz">("ru");
   const [category, setCategory] = useState("Все");
   const [chosen, setChosen] = useState<Product | null>(null);
@@ -78,6 +79,8 @@ export default function App() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [adminLoading, setAdminLoading] = useState(false);
+  const [userStatistics, setUserStatistics] = useState<UserStatistics | null>(null);
+  const [statisticsLoading, setStatisticsLoading] = useState(false);
   const [botSettings, setBotSettings] = useState<BotSettings>({ sell_phone_url: "", support_username: "" });
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [adminError, setAdminError] = useState("");
@@ -124,10 +127,10 @@ export default function App() {
     setAdminLoading(true);
     setAdminError("");
     try {
-      const [o, a, p, settings] = await Promise.all([
-        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"), api("/api/admin/bot-settings")
+      const [o, a, p, settings, settingsStats] = await Promise.all([
+        api("/api/admin/orders"), api("/api/admin/installment-applications"), api("/api/admin/products"), api("/api/admin/bot-settings"), api("/api/admin/statistics")
       ]);
-      setAdminOrders(o); setApplications(a); setAdminProducts(p); setBotSettings({ sell_phone_url: settings?.sell_phone_url || "", support_username: settings?.support_username || "" });
+      setAdminOrders(o); setApplications(a); setAdminProducts(p); setUserStatistics(settingsStats); setBotSettings({ sell_phone_url: settings?.sell_phone_url || "", support_username: settings?.support_username || "" });
     } catch (error) {
       setAdminError(error instanceof Error ? error.message : "Не удалось загрузить панель");
     } finally { setAdminLoading(false); }
@@ -418,7 +421,7 @@ export default function App() {
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
       <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
       <div className="admin-tabs">
-        {([["overview","Обзор"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
+        {([["overview","Обзор"],["statistics","Статистика"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
           <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
       </div>
       {adminError && <div className="inline-error">{adminError}</div>}
@@ -433,6 +436,45 @@ export default function App() {
         </div>
         <div className="admin-shortcuts"><button onClick={() => setAdminSection("orders")}><Package />Управление заказами<ChevronRight /></button><button onClick={() => setAdminSection("applications")}><CreditCard />Заявки на рассрочку<ChevronRight /></button><button onClick={() => setAdminSection("products")}><Box />Каталог товаров<ChevronRight /></button></div>
         <button className="refresh-button" onClick={loadAdmin}><RefreshCw size={15} />Обновить данные</button>
+      </>}
+      {!adminLoading && adminSection === "statistics" && <>
+        <div className="statistics-header">
+          <div><span className="statistics-kicker">АУДИТОРИЯ AVERO</span><h2>Статистика пользователей</h2><p>Регистрации и активность пользователей Mini App и Telegram.</p></div>
+          <button className="refresh-button" disabled={statisticsLoading} onClick={async () => {
+            setStatisticsLoading(true); setAdminError("");
+            try { setUserStatistics(await api("/api/admin/statistics")); }
+            catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось загрузить статистику"); }
+            finally { setStatisticsLoading(false); }
+          }}><RefreshCw size={14} className={statisticsLoading ? "spin" : ""}/>Обновить</button>
+        </div>
+        {userStatistics ? <>
+          <div className="statistics-grid">
+            <article className="statistics-card statistics-primary"><div><Users/><span>Всего пользователей</span></div><strong>{userStatistics.total_users.toLocaleString("ru-RU")}</strong><small>За всё время</small></article>
+            <article className="statistics-card"><div><Activity/><span>Активны за 24 часа</span></div><strong>{userStatistics.active_24h.toLocaleString("ru-RU")}</strong><small>Возвращались в приложение</small></article>
+            <article className="statistics-card"><div><Activity/><span>Активны за 7 дней</span></div><strong>{userStatistics.active_7d.toLocaleString("ru-RU")}</strong><small>Недельная аудитория</small></article>
+            <article className="statistics-card"><div><CalendarDays/><span>Новые сегодня</span></div><strong>{userStatistics.new_today.toLocaleString("ru-RU")}</strong><small>Новые регистрации</small></article>
+            <article className="statistics-card"><div><Users/><span>Новые за 7 дней</span></div><strong>{userStatistics.new_7d.toLocaleString("ru-RU")}</strong><small>Регистрации за неделю</small></article>
+            <article className="statistics-card"><div><Users/><span>Новые за 30 дней</span></div><strong>{userStatistics.new_30d.toLocaleString("ru-RU")}</strong><small>Регистрации за месяц</small></article>
+          </div>
+          <section className="statistics-panel">
+            <div className="statistics-panel-title"><h3><BarChart3 size={17}/> Регистрации за 7 дней</h3><span>По дням</span></div>
+            <div className="registration-chart">
+              {userStatistics.daily_registrations.map(day => {
+                const max = Math.max(1, ...userStatistics.daily_registrations.map(item => item.count));
+                const height = Math.max(5, day.count / max * 100);
+                return <div className="registration-column" key={day.date} title={day.date + ": " + day.count}>
+                  <strong>{day.count}</strong><div className="registration-track"><i style={{height: height + "%"}}/></div>
+                  <small>{new Date(day.date + "T12:00:00").toLocaleDateString("ru-RU",{weekday:"short"})}</small>
+                </div>;
+              })}
+            </div>
+          </section>
+          <section className="statistics-panel">
+            <div className="statistics-panel-title"><h3><Globe2 size={17}/> Языки пользователей</h3><span>{userStatistics.languages.reduce((sum,item)=>sum+item.count,0)} пользователей</span></div>
+            {userStatistics.languages.length ? <div className="language-list">{userStatistics.languages.map(item => <div className="language-row" key={item.language}><span>{item.language}</span><div><i style={{width:(userStatistics.total_users ? item.count/userStatistics.total_users*100 : 0) + "%"}}/></div><strong>{item.count}</strong></div>)}</div> : <div className="statistics-empty">Пока нет данных о языках.</div>}
+          </section>
+          <p className="statistics-updated">Данные обновлены: {userStatistics.updated_at ? new Date(userStatistics.updated_at).toLocaleString("ru-RU") : "сейчас"}</p>
+        </> : <div className="empty-state"><BarChart3 size={30}/><b>Статистика пока недоступна</b><span>Нажмите «Обновить», чтобы повторить загрузку.</span><button className="retry" onClick={async()=>{setStatisticsLoading(true);try{setUserStatistics(await api("/api/admin/statistics"));}catch(e){setAdminError(e instanceof Error?e.message:"Ошибка загрузки");}finally{setStatisticsLoading(false);}}}>Загрузить статистику</button></div>}
       </>}
       {!adminLoading && adminSection === "products" && <>
         <div className="admin-block-title"><h2><Plus size={18} /> {editingProductId ? "Редактировать товар" : "Добавить товар"}</h2>{editingProductId && <button type="button" className="icon-button" onClick={resetProductForm}>Отмена</button>}</div>
