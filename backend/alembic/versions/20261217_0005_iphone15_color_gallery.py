@@ -125,13 +125,106 @@ def upgrade():
         )
     )
 
+
+    # Samsung and HONOR color-specific photo galleries.
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "Samsung", products.c.model == "Galaxy A18")
+        .values(
+            image_url="https://xstore.md/images/product/2026/10/samsung-galaxy-a18-4g-7-xstore-md-34.jpg",
+            gallery_images=[
+                "https://xstore.md/images/product/2026/10/samsung-galaxy-a18-4g-7-xstore-md-34.jpg",
+                "https://xstore.md/images/product/2026/10/samsung-galaxy-a18-4g-5-xstore-md-32.jpg",
+                "https://xstore.md/images/product/2026/10/samsung-galaxy-a18-4g-7-xstore-md-33.jpg",
+            ],
+            description="6.7″ Super AMOLED FHD+ 90 Гц; Exynos 1610; камеры 50+5+2 МП; фронтальная 13 МП; аккумулятор 5000 мА·ч; зарядка 25 Вт; IP64; 4G; microSD. Конфигурации 4/128, 6/128 и 8/256 ГБ."
+        )
+    )
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "HONOR", products.c.model == "X9d")
+        .values(
+            image_url="https://radius.uz/_next/image?q=75&url=https%3A%2F%2Fnew.api.radius.uz%2Fmedia%2Fthumbnails%2Fproducts%2Fc0f10020-45bd-490c-a39b-1a16860b378f_6_31608809_thumbnail_2048.webp&w=1024",
+            gallery_images=[
+                "https://radius.uz/_next/image?q=75&url=https%3A%2F%2Fnew.api.radius.uz%2Fmedia%2Fthumbnails%2Fproducts%2Fc0f10020-45bd-490c-a39b-1a16860b378f_6_31608809_thumbnail_2048.webp&w=1024",
+                "https://cdn.allmarket.ge/2511/01/10/78/33/e44abd23fc6d42a8a62a0faabab2abc6/mobiluri-teleponi-honor-x9d-8gb-256gb-5g-nfc-forest-green-4.png",
+                "https://indexiq.ru/storage/photo/resized/xy_1200x1200/f/upz0vutzgti52ma_a1336c.jpg.webp",
+                "https://syomastore.ru/wa-data/public/shop/products/21/65/6521/images/29565/29565.970.jpeg",
+            ],
+            description="6.79″ AMOLED 120 Гц; Snapdragon 6 Gen 4; основная камера 108 МП с OIS; фронтальная 16 МП; аккумулятор 8300 мА·ч; зарядка 66 Вт; 5G; NFC; защита корпуса от воды и пыли. Варианты 8/256 и 12/256 ГБ."
+        )
+    )
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "Samsung", products.c.model == "Galaxy A17")
+        .values(
+            image_url="https://i0.wp.com/doctormobile.lk/wp-content/uploads/Galaxy-A17-2.webp?fit=1000%2C1000&ssl=1",
+            gallery_images=["https://i0.wp.com/doctormobile.lk/wp-content/uploads/Galaxy-A17-2.webp?fit=1000%2C1000&ssl=1"],
+            description="6.7″ Super AMOLED FHD+ 90 Гц; Exynos 1330 (5G) или Helio G99 (4G) в зависимости от версии; камеры 50 МП OIS + 5 МП ультраширокая + 2 МП макро; фронтальная 13 МП; аккумулятор 5000 мА·ч; зарядка 25 Вт. Региональную версию уточнять."
+        )
+    )
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "Xiaomi", products.c.model == "Redmi Note 15 Pro")
+        .values(
+            image_url="https://i02.appmifile.com/469_operator_sg/19/12/2025/c452c7aecfab624349d034d5ddd7573c.png",
+            gallery_images=["https://i02.appmifile.com/469_operator_sg/19/12/2025/c452c7aecfab624349d034d5ddd7573c.png"],
+            description="6.77″ AMOLED 120 Гц; MediaTek Helio G200-Ultra (4G); основная камера 200 МП с OIS и 8 МП ультраширокая; фронтальная 32 МП; аккумулятор 6500 мА·ч; зарядка 45 Вт; IP65; NFC зависит от региона."
+        )
+    )
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "Apple", products.c.model == "iPhone 16")
+        .values(
+            image_url="https://www.apple.com/v/iphone-16/c/images/overview/design/all_colors__flhn5cmb1t26_xlarge.jpg",
+            gallery_images=["https://www.apple.com/v/iphone-16/c/images/overview/design/all_colors__flhn5cmb1t26_xlarge.jpg"],
+        )
+    )
+    # Correct HONOR X8e official finishes and keep the six retail memory/color combinations.
+    x8e_ids = sa.select(product_ids.c.id).where(
+        product_ids.c.brand == "HONOR", product_ids.c.model == "X8e"
+    )
+    conn.execute(variants.update().where(
+        variants.c.product_id.in_(x8e_ids), variants.c.color == "Black"
+    ).values(color="Velvet Black"))
+    conn.execute(variants.update().where(
+        variants.c.product_id.in_(x8e_ids), variants.c.color == "Silver"
+    ).values(color="Desert Gold"))
+    conn.execute(variants.update().where(
+        variants.c.product_id.in_(x8e_ids), variants.c.color == "Blue"
+    ).values(color="Sunrise Orange"))
+    conn.execute(
+        products.update()
+        .where(products.c.brand == "HONOR", products.c.model == "X8e")
+        .values(
+            image_url="https://www.honor.com/content/dam/honor/global/products/smartphone/honor-x8e/images/kv/honor-x8e-kv.png",
+            gallery_images=["https://www.honor.com/content/dam/honor/global/products/smartphone/honor-x8e/images/kv/honor-x8e-kv.png"],
+            description="6.87″ TFT LCD 120 Гц; Snapdragon 685; основная камера 108 МП; фронтальная 5 МП; аккумулятор 7700 мА·ч; зарядка 45 Вт; NFC; 4G; MagicOS 10. Цвета: Desert Gold, Sunrise Orange, Velvet Black. Память 6/128 и 6/256 ГБ."
+        )
+    )
+    conn.execute(
+        variants.update()
+        .where(variants.c.product_id.in_(x8e_ids), variants.c.color == "Desert Gold")
+        .values(price_uzs=3020000)
+    )
+    conn.execute(
+        variants.update()
+        .where(variants.c.product_id.in_(x8e_ids), variants.c.color == "Sunrise Orange")
+        .values(price_uzs=3020000)
+    )
+    conn.execute(
+        variants.update()
+        .where(variants.c.product_id.in_(x8e_ids), variants.c.color == "Velvet Black")
+        .values(price_uzs=3020000)
+    )
+
     details = [
         
         
         ("Samsung", "Galaxy A18", "6.7″ Super AMOLED FHD+ 90 Гц; Exynos, 8-ядерный; камеры 50+5+2 МП; фронтальная 13 МП; аккумулятор 5000 мА·ч; IP64; поддержка NFC зависит от региона."),
         ("Samsung", "Galaxy A17", "6.7″ Super AMOLED FHD+ 90 Гц; основная камера 50 МП с оптической стабилизацией, 5 МП ультраширокая и 2 МП макро; фронтальная 13 МП; аккумулятор 5000 мА·ч; зарядка 25 Вт."),
         ("HONOR", "X9d", "6.79″ AMOLED 120 Гц; Snapdragon 6 Gen 4; основная камера 108 МП; фронтальная 16 МП; аккумулятор 8300 мА·ч; зарядка 66 Вт; усиленная защита корпуса и влаги."),
-        ("HONOR", "X8e", "AMOLED-дисплей; основная камера высокого разрешения; фронтальная камера для селфи; аккумулятор для повседневного использования; USB-C и NFC зависят от региональной версии. Проверьте точную комплектацию перед продажей."),
+        
         ("Xiaomi", "Redmi Note 15 Pro", "6.77″ AMOLED 120 Гц; MediaTek Helio G200-Ultra (версия 4G); основная камера 200 МП с OIS; аккумулятор 6500 мА·ч; зарядка 45 Вт; NFC зависит от региона."),
         ("Apple", "iPhone 14", "6.1″ Super Retina XDR OLED; чип A15 Bionic; основная система камер 12+12 МП; фронтальная TrueDepth 12 МП; Face ID; 5G; Lightning; MagSafe; защита IP68."),
         ("Apple", "iPhone 15", "6.1″ Super Retina XDR OLED с Dynamic Island; чип A16 Bionic; основная камера 48 МП и ультраширокая 12 МП; фронтальная 12 МП; USB-C; 5G; Face ID; защита IP68."),
