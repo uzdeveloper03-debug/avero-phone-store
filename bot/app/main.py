@@ -95,10 +95,9 @@ async def main() -> None:
             pdf_data = await build_project_profile_pdf(support_url=support_url)
             await callback.bot.send_document(
                 chat_id=callback.from_user.id,
-                document=BufferedInputFile(pdf_data, filename="AVERO_Project_Profile.pdf"),
+                document=BufferedInputFile(pdf_data, filename="AVERO_Information_for_Customers.pdf"),
                 caption=(
-                    "Информационный профиль проекта AVERO. "
-                    "Документ не является свидетельством о регистрации ООО."
+                    "Информация о магазине AVERO: каталог, оформление покупки и поддержка."
                 ),
             )
         except Exception as exc:
