@@ -70,7 +70,7 @@ const readableApiError = (value: unknown, fallback: string): string => {
     for (const key of ["message", "msg", "detail", "error"]) {
       if (typeof item[key] === "string" && (item[key] as string).trim()) return item[key] as string;
     }
-    try { return JSON.stringify(value); } catch { /* use fallback */ }
+    try { return JSON.stringify(value) || fallback; } catch { /* use fallback */ }
   }
   return fallback;
 };
