@@ -42,6 +42,7 @@ class VariantOut(VariantIn):
 
 class ProductOut(BaseModel):
     id: int
+    discount_percent: int = Field(default=0, ge=0, le=90)
     brand: str
     model: str
     description: str
@@ -72,6 +73,10 @@ class ApplicationDecision(BaseModel):
 
 class ProductActiveUpdate(BaseModel):
     is_active: bool
+
+
+class ProductDiscountUpdate(BaseModel):
+    discount_percent: int = Field(ge=0, le=90)
 
 
 class LanguagePreferenceIn(BaseModel):
