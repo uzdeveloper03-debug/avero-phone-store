@@ -79,6 +79,10 @@ class ProductDiscountUpdate(BaseModel):
     discount_percent: int = Field(ge=0, le=90)
 
 
+class ProductFeaturedUpdate(BaseModel):
+    is_featured: bool
+
+
 class LanguagePreferenceIn(BaseModel):
     preferred_language: Literal["ru", "uz"]
 
