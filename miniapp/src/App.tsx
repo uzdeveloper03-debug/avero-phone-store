@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search, SlidersHorizontal, Smartphone, CreditCard, Package, Home, ChevronRight,
   Globe2, X, ShieldCheck, Plus, RefreshCw, Check, Ban,
-  Box, Image as ImageIcon, ExternalLink, Users, Activity, CalendarDays, BarChart3, Percent
+  Box, Image as ImageIcon, ExternalLink, Users, Activity, CalendarDays, BarChart3, Percent, Flame, Star
 } from "lucide-react";
 
 type Variant = { id: number; color: string; storage_gb: number; ram_gb: number; price_uzs: string };
@@ -16,7 +16,7 @@ const compareSpecGroups: {title:string; rows:[string,keyof ProductSpecs][]}[] = 
  {title:"Корпус и связь",rows:[["Защита от воды и пыли","protection"],["Вес","weight_g"],["Связь и интерфейсы","connectivity"],["SIM","sim"],["Дополнительно","extras"]]}
 ];
 type Product = {
-  id: number; brand: string; model: string; description: string; specifications?: Partial<ProductSpecs> | null; condition: string; discount_percent?: number;
+  id: number; brand: string; model: string; description: string; specifications?: Partial<ProductSpecs> | null; condition: string; discount_percent?: number; is_featured?: boolean;
   image_url: string | null; gallery_images?: string[]; is_active?: boolean; variants: Variant[];
 };
 type StoreOrder = {
@@ -122,6 +122,7 @@ export default function App() {
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [discountDrafts, setDiscountDrafts] = useState<Record<number, string>>({});
   const [discountSavingId, setDiscountSavingId] = useState<number | null>(null);
+  const [featuredSavingId, setFeaturedSavingId] = useState<number | null>(null);
   const [adminLoading, setAdminLoading] = useState(false);
   const [userStatistics, setUserStatistics] = useState<UserStatistics | null>(null);
   const [statisticsLoading, setStatisticsLoading] = useState(false);
@@ -253,7 +254,7 @@ export default function App() {
 
   const filtered = useMemo(() => {
     const list = products.filter(p => (category === "Все" || p.brand === category) && (conditionFilter === "all" || p.condition === conditionFilter) && (`${p.brand} ${p.model}`).toLowerCase().includes(query.toLowerCase()));
-    return [...list].sort((a,b) => { if (sortBy === "name") return (a.brand+a.model).localeCompare(b.brand+b.model); const price=(p:Product)=>Math.min(...p.variants.map(v=>Number(v.price_uzs)).filter(Number.isFinite)); if(sortBy==="price_asc") return price(a)-price(b); if(sortBy==="price_desc") return price(b)-price(a); return b.id-a.id; });
+    return [...list].sort((a,b) => { const rank=(p:Product)=>(p.discount_percent||0)>0?2:p.is_featured?1:0; if(rank(a)!==rank(b)) return rank(b)-rank(a); if (sortBy === "name") return (a.brand+a.model).localeCompare(b.brand+b.model); const price=(p:Product)=>Math.min(...p.variants.map(v=>Number(v.price_uzs)).filter(Number.isFinite)); if(sortBy==="price_asc") return price(a)-price(b); if(sortBy==="price_desc") return price(b)-price(a); return b.id-a.id; });
   }, [products, category, query, conditionFilter, sortBy]);
   const comparedProducts = products.filter(p => compareIds.includes(p.id));
   const toggleCompare = (id:number) => setCompareIds(current => current.includes(id) ? current.filter(x=>x!==id) : current.length<3 ? [...current,id] : current);
@@ -445,6 +446,12 @@ export default function App() {
     finally { setDiscountSavingId(null); }
   }
 
+  async function toggleFeatured(product: Product) {
+    setFeaturedSavingId(product.id); setAdminError("");
+    try { const is_featured = !product.is_featured; await api(`/api/admin/products/${product.id}/featured`, {method:"PATCH",body:JSON.stringify({is_featured})}); setAdminProducts(current=>current.map(p=>p.id===product.id?{...p,is_featured}:p)); setProducts(current=>current.map(p=>p.id===product.id?{...p,is_featured}:p)); setAdminNotice(is_featured?"Товар закреплён в топе каталога.":"Закрепление снято."); }
+    catch(error){setAdminError(error instanceof Error?error.message:"Не удалось изменить топ");} finally{setFeaturedSavingId(null);}
+  }
+
   async function toggleProduct(product: Product) {
     try {
       await api(`/api/admin/products/${product.id}/active`, { method: "PATCH", body: JSON.stringify({ is_active: !product.is_active }) });
@@ -487,7 +494,7 @@ export default function App() {
     const discount = product.discount_percent || 0;
     return (
       <article className="product" key={product.id}>
-        <div className="phone-art">{discount > 0 && <span className="sale-ribbon">−{discount}%</span>}<div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).slice(0, 1).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img className="gallery-main" src={optimizedImage(url, 420)} alt={`${product.model}`} loading="lazy" decoding="async" /></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div></div>
+        <div className="phone-art">{discount > 0 && <span className="sale-ribbon"><Flame size={12} fill="currentColor"/> АКЦИЯ · −{discount}%</span>}<div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).slice(0, 1).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img className="gallery-main" src={optimizedImage(url, 420)} alt={`${product.model}`} loading="lazy" decoding="async" /></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div></div>
         <div className="card-color-list" aria-label={tx("Доступные цвета","Mavjud ranglar")}>{productColors(product).map(color => <span key={color} title={color} className="card-color-dot" style={{ backgroundColor: colorHex(color) }} />)}</div>
         <div className="product-info product-info-compact">
           <h3>{product.brand} {product.model}</h3>
@@ -545,10 +552,7 @@ export default function App() {
 
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
       <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
-      <div className="admin-tabs">
-        {([["overview","Обзор"],["statistics","Статистика"],["broadcast","Рассылка"],["products","Товары"],["discounts","Скидки"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
-          <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
-      </div>
+      <div className="admin-section-picker"><label htmlFor="admin-section-select">Раздел управления</label><select id="admin-section-select" value={adminSection} onChange={e=>setAdminSection(e.target.value as typeof adminSection)}><optgroup label="Главное"><option value="overview">Обзор</option><option value="products">Каталог и товары</option><option value="discounts">Скидки и топ</option></optgroup><optgroup label="Продажи"><option value="orders">Заказы</option><option value="applications">Рассрочка</option></optgroup><optgroup label="Коммуникации"><option value="statistics">Статистика</option><option value="broadcast">Рассылка</option><option value="settings">Кнопки бота</option></optgroup></select></div>
       {adminError && <div className="inline-error">{adminError}</div>}
       {adminNotice && <div className="inline-success">{adminNotice}</div>}
       {adminLoading && <div className="empty-state"><RefreshCw className="spin" />Обновляем данные…</div>}
@@ -667,8 +671,8 @@ export default function App() {
           const sale = Number.isFinite(minPrice) ? Math.round(minPrice * (100 - (p.discount_percent || 0)) / 100) : 0;
           return <article className="discount-product" key={p.id}>
             <div className="discount-product-top"><div className="discount-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy"/> : <Smartphone size={24}/>}</div><div className="discount-product-name"><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><span className={p.discount_percent ? "discount-status on" : "discount-status"}>{p.discount_percent ? `−${p.discount_percent}%` : "Без скидки"}</span></div>
-            <div className="discount-product-prices">{p.discount_percent ? <><del>{displayMoney(minPrice)}</del><strong>{displayMoney(sale)}</strong><small>Минимальная цена после скидки</small></> : <><strong>{displayMoney(minPrice)}</strong><small>Текущая минимальная цена</small></>}</div>
-            <div className="discount-control"><label>Размер скидки</label><div className="discount-input-wrap"><input type="number" inputMode="numeric" min="0" max="90" step="1" value={discountDrafts[p.id] ?? String(p.discount_percent || 0)} onChange={e => setDiscountDrafts(current => ({...current,[p.id]:e.target.value}))}/><span>%</span></div><button className="discount-save" disabled={discountSavingId === p.id || percent < 0 || percent > 90 || !Number.isInteger(percent)} onClick={() => saveProductDiscount(p)}>{discountSavingId === p.id ? "Сохраняем…" : "Применить скидку"}</button></div>
+            <div className="discount-product-prices">{p.is_featured && <span className="top-product-tag"><Star size={11} fill="currentColor"/> В ТОПЕ</span>}{p.discount_percent ? <><del>{displayMoney(minPrice)}</del><strong>{displayMoney(sale)}</strong><small>Минимальная цена после скидки</small></> : <><strong>{displayMoney(minPrice)}</strong><small>Текущая минимальная цена</small></>}</div>
+            <div className="featured-control"><span><Star size={14}/> Закрепить товар в топе каталога</span><button type="button" className={p.is_featured?"feature-toggle active":"feature-toggle"} disabled={featuredSavingId===p.id} onClick={()=>toggleFeatured(p)}>{featuredSavingId===p.id?"…":p.is_featured?"В топе ✓":"В топ"}</button></div><div className="discount-control"><label>Размер скидки</label><div className="discount-input-wrap"><input type="number" inputMode="numeric" min="0" max="90" step="1" value={discountDrafts[p.id] ?? String(p.discount_percent || 0)} onChange={e => setDiscountDrafts(current => ({...current,[p.id]:e.target.value}))}/><span>%</span></div><button className="discount-save" disabled={discountSavingId === p.id || percent < 0 || percent > 90 || !Number.isInteger(percent)} onClick={() => saveProductDiscount(p)}>{discountSavingId === p.id ? "Сохраняем…" : "Применить скидку"}</button></div>
             <small className="discount-footnote">0% — отключить скидку. Максимум 90%.</small>
           </article>;
         })}</div>
