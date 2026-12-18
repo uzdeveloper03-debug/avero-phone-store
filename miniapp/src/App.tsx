@@ -2,7 +2,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Search, SlidersHorizontal, Smartphone, CreditCard, Package, Home, ChevronRight,
   Globe2, X, ShieldCheck, Plus, RefreshCw, Check, Ban,
-  Box, Image as ImageIcon, ExternalLink, Users, Activity, CalendarDays, BarChart3
+  Box, Image as ImageIcon, ExternalLink, Users, Activity, CalendarDays, BarChart3, Percent
 } from "lucide-react";
 
 type Variant = { id: number; color: string; storage_gb: number; ram_gb: number; price_uzs: string };
@@ -16,7 +16,7 @@ const compareSpecGroups: {title:string; rows:[string,keyof ProductSpecs][]}[] = 
  {title:"Корпус и связь",rows:[["Защита от воды и пыли","protection"],["Вес","weight_g"],["Связь и интерфейсы","connectivity"],["SIM","sim"],["Дополнительно","extras"]]}
 ];
 type Product = {
-  id: number; brand: string; model: string; description: string; specifications?: Partial<ProductSpecs> | null; condition: string;
+  id: number; brand: string; model: string; description: string; specifications?: Partial<ProductSpecs> | null; condition: string; discount_percent?: number;
   image_url: string | null; gallery_images?: string[]; is_active?: boolean; variants: Variant[];
 };
 type StoreOrder = {
@@ -101,7 +101,7 @@ export default function App() {
   const [adminOrderFilter, setAdminOrderFilter] = useState("all");
   const [broadcastHistory, setBroadcastHistory] = useState<any[]>([]);
   const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
-  const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "broadcast" | "products" | "orders" | "applications" | "settings">("overview");
+  const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "broadcast" | "products" | "discounts" | "orders" | "applications" | "settings">("overview");
   const [lang, setLang] = useState<"ru" | "uz">("ru");
   const [category, setCategory] = useState("Все");
   const [chosen, setChosen] = useState<Product | null>(null);
@@ -120,6 +120,8 @@ export default function App() {
   const [adminOrders, setAdminOrders] = useState<AdminOrder[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
+  const [discountDrafts, setDiscountDrafts] = useState<Record<number, string>>({});
+  const [discountSavingId, setDiscountSavingId] = useState<number | null>(null);
   const [adminLoading, setAdminLoading] = useState(false);
   const [userStatistics, setUserStatistics] = useState<UserStatistics | null>(null);
   const [statisticsLoading, setStatisticsLoading] = useState(false);
@@ -429,6 +431,20 @@ export default function App() {
     finally { setProductSaving(false); }
   }
 
+  async function saveProductDiscount(product: Product) {
+    const raw = discountDrafts[product.id] ?? String(product.discount_percent || 0);
+    const percent = Number(raw);
+    if (!Number.isInteger(percent) || percent < 0 || percent > 90) { setAdminError("Скидка должна быть целым числом от 0 до 90%."); return; }
+    setDiscountSavingId(product.id); setAdminError(""); setAdminNotice("");
+    try {
+      await api(`/api/admin/products/${product.id}/discount`, { method: "PATCH", body: JSON.stringify({ discount_percent: percent }) });
+      setAdminProducts(current => current.map(item => item.id === product.id ? { ...item, discount_percent: percent } : item));
+      setProducts(current => current.map(item => item.id === product.id ? { ...item, discount_percent: percent } : item));
+      setAdminNotice(percent ? `Скидка ${percent}% применена к ${product.brand} ${product.model}.` : `Скидка для ${product.brand} ${product.model} отключена.`);
+    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось сохранить скидку"); }
+    finally { setDiscountSavingId(null); }
+  }
+
   async function toggleProduct(product: Product) {
     try {
       await api(`/api/admin/products/${product.id}/active`, { method: "PATCH", body: JSON.stringify({ is_active: !product.is_active }) });
@@ -438,6 +454,7 @@ export default function App() {
 
   const optimizedImage = (url: string, width: number) => `https://images.weserv.nl/?url=${encodeURIComponent(url)}&w=${width}&h=${width}&fit=contain&output=webp&q=78`;
   const productColors = (product: Product) => Array.from(new Set(product.variants.map(v => v.color)));
+  const discountedPrice = (price: string | number, product: Product) => Math.round(Number(price || 0) * (100 - (product.discount_percent || 0)) / 100);
   const chosenImages = chosen ? (chosen.gallery_images?.length ? chosen.gallery_images : chosen.image_url ? [chosen.image_url] : []) : [];
   const chosenColors = chosen ? productColors(chosen) : [];
   const currentColor = chosen?.variants.find(v => v.id === variantId)?.color || chosenColors[0] || "Основной";
@@ -466,13 +483,15 @@ export default function App() {
   const productCard = (product: Product, installment = false) => {
     const prices = product.variants.map(variant => Number(variant.price_uzs)).filter(Number.isFinite);
     const startingPrice = prices.length ? Math.min(...prices) : 0;
+    const salePrice = discountedPrice(startingPrice, product);
+    const discount = product.discount_percent || 0;
     return (
       <article className="product" key={product.id}>
-        <div className="phone-art"><div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).slice(0, 1).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img className="gallery-main" src={optimizedImage(url, 420)} alt={`${product.model}`} loading="lazy" decoding="async" /></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div></div>
+        <div className="phone-art">{discount > 0 && <span className="sale-ribbon">−{discount}%</span>}<div className="phone-gallery">{(product.gallery_images?.length ? product.gallery_images : product.image_url ? [product.image_url] : []).slice(0, 1).map((url, i) => <div className="gallery-slide" key={`${url}-${i}`}><img className="gallery-main" src={optimizedImage(url, 420)} alt={`${product.model}`} loading="lazy" decoding="async" /></div>)}{!product.image_url && !product.gallery_images?.length && <Smartphone size={62} />}</div></div>
         <div className="card-color-list" aria-label={tx("Доступные цвета","Mavjud ranglar")}>{productColors(product).map(color => <span key={color} title={color} className="card-color-dot" style={{ backgroundColor: colorHex(color) }} />)}</div>
         <div className="product-info product-info-compact">
           <h3>{product.brand} {product.model}</h3>
-          <strong>{prices.length > 1 ? (lang === "uz" ? `${displayMoney(startingPrice)} dan` : `от ${displayMoney(startingPrice)}`) : displayMoney(startingPrice)}</strong>
+          <div className="product-price">{discount > 0 && <del>{prices.length > 1 ? (lang === "uz" ? `${displayMoney(startingPrice)} dan` : `от ${displayMoney(startingPrice)}`) : displayMoney(startingPrice)}</del>}<strong>{prices.length > 1 ? (lang === "uz" ? `${displayMoney(salePrice)} dan` : `от ${displayMoney(salePrice)}`) : displayMoney(salePrice)}</strong>{discount > 0 && <span className="discount-chip">−{discount}%</span>}</div>
           <button className="choose" onClick={() => open(product, installment ? "installment" : "order")}>{installment ? ui.choose : ui.more}<ChevronRight size={16} /></button>
           {!installment && <button type="button" className="compare-toggle" onClick={() => toggleCompare(product.id)}>{compareIds.includes(product.id) ? tx("✓ В сравнении","✓ Taqqoslashda") : tx("＋ Сравнить","＋ Taqqoslash")}</button>}
         </div>
@@ -527,7 +546,7 @@ export default function App() {
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
       <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
       <div className="admin-tabs">
-        {([["overview","Обзор"],["statistics","Статистика"],["broadcast","Рассылка"],["products","Товары"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
+        {([["overview","Обзор"],["statistics","Статистика"],["broadcast","Рассылка"],["products","Товары"],["discounts","Скидки"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
           <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
       </div>
       {adminError && <div className="inline-error">{adminError}</div>}
@@ -639,6 +658,21 @@ export default function App() {
         <div className="admin-block-title"><h2>Мои товары · {adminProducts.length}</h2><span className="admin-hint">Нажми «Изменить», чтобы обновить карточку</span></div>
         <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className="icon-button" aria-label="Редактировать товар" onClick={() => editProduct(p)}>Изменить</button><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
       </>}
+      {!adminLoading && adminSection === "discounts" && <>
+        <div className="discounts-intro"><div className="discounts-icon"><Percent size={22}/></div><div><span className="statistics-kicker">AVERO · PROMOTIONS</span><h2>Управление скидками</h2><p>Установите процент для товара — скидка автоматически применится ко всем его цветам и вариантам памяти.</p></div></div>
+        <div className="discounts-summary"><div><strong>{adminProducts.filter(p => (p.discount_percent || 0) > 0).length}</strong><span>Товаров со скидкой</span></div><div><strong>{adminProducts.length}</strong><span>Всего товаров</span></div></div>
+        <div className="discount-product-list">{adminProducts.map(p => {
+          const percent = Number(discountDrafts[p.id] ?? p.discount_percent ?? 0);
+          const minPrice = Math.min(...p.variants.map(v => Number(v.price_uzs)).filter(Number.isFinite));
+          const sale = Number.isFinite(minPrice) ? Math.round(minPrice * (100 - (p.discount_percent || 0)) / 100) : 0;
+          return <article className="discount-product" key={p.id}>
+            <div className="discount-product-top"><div className="discount-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy"/> : <Smartphone size={24}/>}</div><div className="discount-product-name"><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><span className={p.discount_percent ? "discount-status on" : "discount-status"}>{p.discount_percent ? `−${p.discount_percent}%` : "Без скидки"}</span></div>
+            <div className="discount-product-prices">{p.discount_percent ? <><del>{displayMoney(minPrice)}</del><strong>{displayMoney(sale)}</strong><small>Минимальная цена после скидки</small></> : <><strong>{displayMoney(minPrice)}</strong><small>Текущая минимальная цена</small></>}</div>
+            <div className="discount-control"><label>Размер скидки</label><div className="discount-input-wrap"><input type="number" inputMode="numeric" min="0" max="90" step="1" value={discountDrafts[p.id] ?? String(p.discount_percent || 0)} onChange={e => setDiscountDrafts(current => ({...current,[p.id]:e.target.value}))}/><span>%</span></div><button className="discount-save" disabled={discountSavingId === p.id || percent < 0 || percent > 90 || !Number.isInteger(percent)} onClick={() => saveProductDiscount(p)}>{discountSavingId === p.id ? "Сохраняем…" : "Применить скидку"}</button></div>
+            <small className="discount-footnote">0% — отключить скидку. Максимум 90%.</small>
+          </article>;
+        })}</div>
+      </>}
       {!adminLoading && adminSection === "settings" && <>
         <div className="admin-block-title"><h2>Кнопки Telegram-бота</h2></div>
         <form className="admin-form" onSubmit={saveBotSettings}>
@@ -659,9 +693,9 @@ export default function App() {
     {passportPreview && <div className="overlay" onClick={closePassportPreview}><section className="checkout passport-preview" onClick={e => e.stopPropagation()}><button className="modal-close" onClick={closePassportPreview}><X /></button><small>{tx("AVERO · ЗАЩИЩЁННЫЙ ДОКУМЕНТ","AVERO · HIMOYALANGAN HUJJAT")}</small><h2>{tx("Паспорт · заявка","Pasport · ariza")} #{passportPreview.id}</h2><img src={passportPreview.url} alt={tx("Лицевая сторона паспорта","Pasportning old tomoni")} /><a className="choose" href={passportPreview.url} download={passportPreview.filename}>{tx("Скачать изображение","Rasmni yuklab olish")}</a></section></div>}
 
     {chosen && <div className="overlay" onClick={() => setChosen(null)}><section className="checkout" onClick={e => e.stopPropagation()}>
-      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{chosenImages.slice(0, 1).map(url => <div className="gallery-slide detail-slide" key={url}><img className="gallery-main" src={optimizedImage(url, 760)} alt={`${chosen.brand} ${chosen.model} · ${tx("все цвета","barcha ranglar")}`} loading="eager" decoding="async" fetchPriority="high" /></div>)}</div><div className="detail-color-swatches" aria-label={tx("Выберите цвет","Rangni tanlang")}>{chosenColors.map((color, index) => <button type="button" key={color} className={currentColor === color ? "active" : ""} onClick={() => selectColor(color)} aria-label={`${tx("Выбрать цвет","Rangni tanlang")} ${color}`} title={color}><span className="detail-color-dot" style={{ backgroundColor: colorHex(color) }} /></button>)}</div><p className="product-description">{localizedDescription(chosen.description, chosen.condition, chosen.brand, chosen.model)}</p>
-      <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>{mode === "installment" && <div className="installment-estimate"><b>{tx("Предварительный расчёт","Dastlabki hisob-kitob")}</b><span>{tx("Первоначальный взнос 10%:","Boshlangʻich toʻlov 10%:")} {displayMoney(Number(chosen.variants.find(v=>v.id===variantId)?.price_uzs||0)*0.1)}</span><strong>{displayMoney(Number(chosen.variants.find(v=>v.id===variantId)?.price_uzs||0)*0.9/12)} / {tx("месяц","oy")} × 12</strong><small>{tx("Ориентировочно. Итоговые условия подтверждает администратор.","Taxminiy hisob. Yakuniy shartlarni administrator tasdiqlaydi.")}</small></div>}
-      <label>{ui.memory}</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{variantsForColor.map(v => <option value={v.id} key={v.id}>{v.storage_gb} GB · {v.ram_gb} GB RAM · {displayMoney(v.price_uzs)}</option>)}</select>
+      <button className="modal-close" onClick={() => setChosen(null)}><X /></button><small>AVERO CHECKOUT</small><h2>{chosen.brand} {chosen.model}</h2><div className="detail-gallery">{chosenImages.slice(0, 1).map(url => <div className="gallery-slide detail-slide" key={url}><img className="gallery-main" src={optimizedImage(url, 760)} alt={`${chosen.brand} ${chosen.model} · ${tx("все цвета","barcha ranglar")}`} loading="eager" decoding="async" fetchPriority="high" /></div>)}</div>{(chosen.discount_percent || 0) > 0 && <div className="detail-discount"><span>−{chosen.discount_percent}%</span><div><b>Специальная цена AVERO</b><small>Скидка уже учтена в стоимости выбранной комплектации.</small></div></div>}<div className="detail-color-swatches" aria-label={tx("Выберите цвет","Rangni tanlang")}>{chosenColors.map((color, index) => <button type="button" key={color} className={currentColor === color ? "active" : ""} onClick={() => selectColor(color)} aria-label={`${tx("Выбрать цвет","Rangni tanlang")} ${color}`} title={color}><span className="detail-color-dot" style={{ backgroundColor: colorHex(color) }} /></button>)}</div><p className="product-description">{localizedDescription(chosen.description, chosen.condition, chosen.brand, chosen.model)}</p>
+      <div className="mode-switch"><button className={mode === "order" ? "active" : ""} onClick={() => setMode("order")}>{t.order}</button><button className={mode === "installment" ? "active" : ""} onClick={() => setMode("installment")}>{t.plan}</button></div>{mode === "installment" && <div className="installment-estimate"><b>{tx("Предварительный расчёт","Dastlabki hisob-kitob")}</b><span>{tx("Первоначальный взнос 10%:","Boshlangʻich toʻlov 10%:")} {displayMoney(discountedPrice(chosen.variants.find(v=>v.id===variantId)?.price_uzs||0, chosen)*0.1)}</span><strong>{displayMoney(discountedPrice(chosen.variants.find(v=>v.id===variantId)?.price_uzs||0, chosen)*0.9/12)} / {tx("месяц","oy")} × 12</strong><small>{tx("Ориентировочно. Итоговые условия подтверждает администратор.","Taxminiy hisob. Yakuniy shartlarni administrator tasdiqlaydi.")}</small></div>}
+      <label>{ui.memory}</label><select value={variantId} onChange={e => setVariantId(Number(e.target.value))}>{variantsForColor.map(v => <option value={v.id} key={v.id}>{v.storage_gb} GB · {v.ram_gb} GB RAM · {displayMoney(discountedPrice(v.price_uzs, chosen))}</option>)}</select>
       <form onSubmit={submitCheckout}><input required minLength={2} value={name} onChange={e => setName(e.target.value)} placeholder={t.name} /><input required minLength={7} value={phone} onChange={e => setPhone(e.target.value)} placeholder={t.phone} /><textarea required minLength={5} value={address} onChange={e => setAddress(e.target.value)} placeholder={t.address} />{mode === "installment" && <div className="passport-fields"><label>{ui.passport}<input required type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setPassportFront(e.target.files?.[0] || null)} /></label>{passportFront && <small>{passportFront.name}</small>}<label className="privacy-consent"><input required type="checkbox" checked={passportConsent} onChange={e => setPassportConsent(e.target.checked)} />{ui.consent}</label><p>{ui.privacy}</p></div>}<button className="choose" disabled={busy}>{busy ? ui.sending : ui.send}</button></form>{notice && <p className="notice">{notice}</p>}
     </section></div>}
 
