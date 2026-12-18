@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models import Customer, InstallmentApplication, Order, Product, ProductVariant, TelegramUser
@@ -77,7 +78,10 @@ def create_order(db, variant_id, name, phone, address, telegram_id=None):
     if variant is None:
         return None
     customer = customer_for(db, name, phone, address, telegram_id)
-    order = Order(customer_id=customer.id, variant_id=variant.id, amount_uzs=variant.price_uzs)
+    product = db.get(Product, variant.product_id)
+    discount = int(product.discount_percent or 0) if product else 0
+    final_price = (Decimal(variant.price_uzs) * (Decimal(100 - discount) / Decimal(100))).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    order = Order(customer_id=customer.id, variant_id=variant.id, amount_uzs=final_price)
     db.add(order)
     db.commit()
     db.refresh(order)
