@@ -43,6 +43,7 @@ class VariantOut(VariantIn):
 class ProductOut(BaseModel):
     id: int
     discount_percent: int = Field(default=0, ge=0, le=90)
+    is_featured: bool = False
     brand: str
     model: str
     description: str
