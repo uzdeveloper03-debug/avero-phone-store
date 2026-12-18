@@ -49,6 +49,32 @@ const statusText = (value: string, lang: "ru" | "uz" = "ru") => (lang === "uz" ?
 const statusClass = (value: string) => ["paid", "delivered", "approved"].includes(value) ? "good" :
   ["cancelled", "rejected"].includes(value) ? "bad" : "waiting";
 
+// FastAPI may return validation details as arrays/objects. Never pass those
+// directly to Error(), which would display the unhelpful "[object Object]".
+const readableApiError = (value: unknown, fallback: string): string => {
+  if (typeof value === "string" && value.trim()) return value;
+  if (Array.isArray(value)) {
+    const messages = value.map((item: any) => {
+      if (typeof item === "string") return item;
+      if (item && typeof item === "object") {
+        const message = item.msg ?? item.message ?? item.detail;
+        const location = Array.isArray(item.loc) ? item.loc.filter((part: unknown) => part !== "body").join(".") : "";
+        if (typeof message === "string") return location ? `${location}: ${message}` : message;
+      }
+      return "";
+    }).filter(Boolean);
+    if (messages.length) return messages.join("; ");
+  }
+  if (value && typeof value === "object") {
+    const item = value as Record<string, unknown>;
+    for (const key of ["message", "msg", "detail", "error"]) {
+      if (typeof item[key] === "string" && (item[key] as string).trim()) return item[key] as string;
+    }
+    try { return JSON.stringify(value); } catch { /* use fallback */ }
+  }
+  return fallback;
+};
+
 export default function App() {
   const webApp = window.Telegram?.WebApp;
   const initData = webApp?.initData || "";
@@ -123,7 +149,7 @@ export default function App() {
     if (initData) headers.set("X-Telegram-Init-Data", initData);
     const response = await fetch(API + path, { ...options, headers });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || data.message || "Ошибка сервера");
+    if (!response.ok) throw new Error(readableApiError(data.detail ?? data.message ?? data, "Ошибка сервера"));
     return data;
   }, [initData]);
 
@@ -303,7 +329,7 @@ export default function App() {
       const response = await fetch(`${API}/api/admin/installment-applications/${id}/documents/${side}`, { headers });
       if (!response.ok) {
         const error = await response.json().catch(() => ({}));
-        throw new Error(error.detail || "Не удалось открыть паспорт");
+        throw new Error(readableApiError(error.detail ?? error, "Не удалось открыть паспорт"));
       }
       const blob = await response.blob();
       if (!blob.size) throw new Error("Файл паспорта пустой");
