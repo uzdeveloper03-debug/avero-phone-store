@@ -552,31 +552,10 @@ export default function App() {
 
     {tab === "admin" && isAdmin && <section className="page-section admin-page">
       <div className="page-heading admin-heading"><small>AVERO CONTROL CENTER</small><h1><ShieldCheck size={25} /> Админ-панель</h1><p>Управление магазином в одном месте.</p></div>
-      <nav className="admin-nav" aria-label="Разделы админ-панели">
-        <div className="admin-nav-group">
-          <span className="admin-nav-heading">Управление магазином</span>
-          <div className="admin-nav-grid">
-            <button className={adminSection==="overview"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("overview")}><Home/><span>Обзор</span></button>
-            <button className={adminSection==="products"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("products")}><Smartphone/><span>Каталог</span></button>
-            <button className={adminSection==="discounts"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("discounts")}><Flame/><span>Скидки и топ</span></button>
-          </div>
-        </div>
-        <div className="admin-nav-group">
-          <span className="admin-nav-heading">Продажи</span>
-          <div className="admin-nav-grid">
-            <button className={adminSection==="orders"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("orders")}><Package/><span>Заказы</span></button>
-            <button className={adminSection==="applications"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("applications")}><CreditCard/><span>Рассрочка</span></button>
-          </div>
-        </div>
-        <div className="admin-nav-group">
-          <span className="admin-nav-heading">Связь и аналитика</span>
-          <div className="admin-nav-grid">
-            <button className={adminSection==="statistics"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("statistics")}><BarChart3/><span>Статистика</span></button>
-            <button className={adminSection==="broadcast"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("broadcast")}><Users/><span>Рассылка</span></button>
-            <button className={adminSection==="settings"?"admin-nav-item active":"admin-nav-item"} onClick={()=>setAdminSection("settings")}><SlidersHorizontal/><span>Кнопки бота</span></button>
-          </div>
-        </div>
-      </nav>
+      <div className="admin-tabs">
+        {([["overview","Обзор"],["statistics","Статистика"],["broadcast","Рассылка"],["products","Товары"],["discounts","Скидки"],["orders","Заказы"],["applications","Рассрочка"],["settings","Кнопки бота"]] as const).map(([key,label]) =>
+          <button key={key} className={adminSection === key ? "active" : ""} onClick={() => setAdminSection(key)}>{label}</button>)}
+      </div>
       {adminError && <div className="inline-error">{adminError}</div>}
       {adminNotice && <div className="inline-success">{adminNotice}</div>}
       {adminLoading && <div className="empty-state"><RefreshCw className="spin" />Обновляем данные…</div>}
