@@ -18,7 +18,7 @@ from app.core.config import get_settings
 from app.db import Base, engine, get_db
 from app.models import BotAsset, BotSetting, Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_event, verify_tolovgo_signature
-from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductDiscountUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn, LanguagePreferenceIn
+from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductDiscountUpdate, ProductFeaturedUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn, LanguagePreferenceIn
 from app.security import require_admin, require_telegram_user
 from app.services import create_application, create_order, create_product, decide_application, list_products, upsert_telegram_user
 
@@ -596,7 +596,7 @@ def admin_products(db: Session = Depends(get_db), admin: dict = Depends(require_
             "id": product.id, "brand": product.brand, "model": product.model,
             "description": product.description, "specifications": product.specifications or {}, "condition": product.condition,
             "image_url": product.image_url, "gallery_images": product.gallery_images or [], "is_active": product.is_active,
-            "discount_percent": product.discount_percent or 0,
+            "discount_percent": product.discount_percent or 0, "is_featured": product.is_featured or False,
             "variants": [
                 {
                     "id": variant.id, "color": variant.color,
@@ -708,6 +708,15 @@ def admin_product_discount(
     product.discount_percent = payload.discount_percent
     db.commit()
     return {"id": product.id, "discount_percent": product.discount_percent}
+
+
+@app.patch("/api/admin/products/{product_id}/featured")
+def admin_product_featured(product_id: int, payload: ProductFeaturedUpdate, db: Session = Depends(get_db), admin: dict = Depends(require_admin)):
+    product = db.get(Product, product_id)
+    if product is None: raise HTTPException(404, "Товар не найден")
+    product.is_featured = payload.is_featured
+    db.commit()
+    return {"id": product.id, "is_featured": product.is_featured}
 
 
 @app.patch("/api/admin/products/{product_id}/active")
