@@ -529,3 +529,9 @@ nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
 .lightbox-arrow{position:relative;flex:0 0 44px}
 .lightbox-counter{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);padding:7px 12px;border:1px solid #ffffff20;border-radius:20px;background:#080d19c9;color:#fff;font-size:12px;font-weight:700;letter-spacing:.08em}
 @media(max-width:600px){.photo-lightbox{gap:2px;padding:58px 5px 22px}.lightbox-arrow{width:34px;height:42px;flex-basis:34px}.lightbox-image{border-radius:16px}.lightbox-close{top:12px;right:12px}}
+
+/* Native touch handling is replaced with explicit pinch and pan gestures in React. */
+.lightbox-image-wrap{overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.lightbox-image{touch-action:none;transform-origin:center center;will-change:transform;max-width:100%;max-height:100%}
+.lightbox-reset{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:3;border:1px solid #ffffff2b;border-radius:18px;padding:7px 12px;background:#202b42;color:#fff;font-size:11px;white-space:nowrap}
+.lightbox-counter{bottom:48px}
