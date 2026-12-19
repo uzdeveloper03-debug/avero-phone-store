@@ -18,7 +18,7 @@ class ProductCreate(BaseModel):
     condition: Literal["new", "used"] = "new"
     seller_type: Literal["store", "user"] = "store"
     image_url: str | None = None
-    gallery_images: list[str] = Field(default_factory=list, max_length=20)
+    gallery_images: list[str] = Field(default_factory=list, max_length=5)
     variants: list[VariantIn] = Field(min_length=1)
 
     @model_validator(mode="after")
