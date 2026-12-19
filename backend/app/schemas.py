@@ -52,7 +52,7 @@ class ProductOut(BaseModel):
     specifications: dict[str, str] = Field(default_factory=dict)
     condition: str
     image_url: str | None
-    gallery_images: list[str] = Field(default_factory=list, max_length=20)
+    gallery_images: list[str] = Field(default_factory=list, max_length=5)
     variants: list[VariantOut]
     model_config = ConfigDict(from_attributes=True)
 
