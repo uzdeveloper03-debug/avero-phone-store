@@ -543,7 +543,7 @@ export default function App() {
   return <div className="shell">
     <header>
       <div className="brand"><span className="logo">A</span><b>AVERO</b><button className="lang" onClick={() => { const next = lang === "ru" ? "uz" : "ru"; setLang(next); if (initData) api("/api/me/language", { method: "PATCH", body: JSON.stringify({ preferred_language: next }) }).catch(() => undefined); }}><Globe2 size={15} />{lang.toUpperCase()}</button></div>
-      {tab === "home" && <div className="search"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search} /><SlidersHorizontal size={18} /></div>}
+      {tab === "home" && <div className="search"><Search size={18} /><input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.search} /></div>}
     </header>
 
     {tab === "home" && <>
