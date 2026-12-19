@@ -649,6 +649,29 @@ def admin_update_product(
     return product
 
 
+@app.delete("/api/admin/products/{product_id}")
+def admin_delete_product(
+    product_id: int, db: Session = Depends(get_db), admin: dict = Depends(require_admin),
+):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Товар не найден")
+    variant_ids = [variant.id for variant in product.variants]
+    if variant_ids:
+        linked_order = db.scalar(select(Order.id).where(Order.variant_id.in_(variant_ids)).limit(1))
+        linked_application = db.scalar(select(InstallmentApplication.id).where(
+            InstallmentApplication.variant_id.in_(variant_ids)
+        ).limit(1))
+        if linked_order or linked_application:
+            raise HTTPException(
+                409,
+                "Нельзя удалить товар: один или несколько его вариантов связаны с заказами или заявками. Скрыть товар можно без потери истории.",
+            )
+    db.delete(product)
+    db.commit()
+    return {"id": product_id, "deleted": True}
+
+
 @app.post("/api/admin/products/{product_id}/photos")
 async def admin_upload_product_photo(
     product_id: int, file: UploadFile = File(...), slot: str = "main",
