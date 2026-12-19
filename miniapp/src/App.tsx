@@ -137,7 +137,7 @@ export default function App() {
   const [adminError, setAdminError] = useState("");
   const [downPayments, setDownPayments] = useState<Record<number, string>>({});
   const [editingProductId, setEditingProductId] = useState<number | null>(null);
-  const [mainPhotoFile, setMainPhotoFile] = useState<File | null>(null);
+  const [productPhotoFiles, setProductPhotoFiles] = useState<File[]>([]);
   const [productForm, setProductForm] = useState<{brand:string;model:string;description:string;specifications:ProductSpecs;condition:string;seller_type:"store"|"user";image_url:string;variants:ProductFormVariant[]}>({
     brand: "", model: "", description: "", specifications: {...emptySpecs}, condition: "new", seller_type: "store", image_url: "",
     variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }]
@@ -392,20 +392,20 @@ export default function App() {
         return existing;
       })()
     });
-    setMainPhotoFile(null);
+    setProductPhotoFiles([]);
     setAdminNotice("Редактирование товара " + product.brand + " " + product.model);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function resetProductForm() {
-    setEditingProductId(null); setMainPhotoFile(null);
+    setEditingProductId(null); setProductPhotoFiles([]);
     setProductForm({ brand: "", model: "", description: "", specifications: {...emptySpecs}, condition: "new", seller_type: "store", image_url: "",
       variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }] });
   }
 
-  async function uploadProductPhoto(productId: number, file: File, slot: "main" | "gallery") {
+  async function uploadProductPhoto(productId: number, file: File) {
     const form = new FormData(); form.append("file", file);
-    await api(`/api/admin/products/${productId}/photos?slot=${slot}`, { method: "POST", body: form });
+    await api(`/api/admin/products/${productId}/photos?slot=gallery`, { method: "POST", body: form });
   }
 
   async function saveProduct(event: FormEvent) {
@@ -425,7 +425,7 @@ export default function App() {
         method: editingProductId ? "PATCH" : "POST", body: JSON.stringify(payload)
       });
       const productId = editingProductId || saved.id;
-      if (mainPhotoFile) await uploadProductPhoto(productId, mainPhotoFile, "main");
+      for (const photo of productPhotoFiles) await uploadProductPhoto(productId, photo);
       resetProductForm();
       setAdminNotice(editingProductId ? "Изменения и фотографии товара сохранены." : "Товар добавлен в каталог.");
       await loadAdmin(); await loadProducts();
@@ -664,7 +664,7 @@ export default function App() {
             <input required placeholder="Бренд · например Apple" value={productForm.brand} onChange={e => setProductForm({...productForm,brand:e.target.value})} />
             <input required placeholder="Модель · например iPhone 17 Pro" value={productForm.model} onChange={e => setProductForm({...productForm,model:e.target.value})} />
             <textarea placeholder="Краткое описание и характеристики" rows={4} value={productForm.description} onChange={e => setProductForm({...productForm,description:e.target.value})} /><label>Кто продаёт товар<select value={productForm.seller_type} onChange={e=>setProductForm({...productForm,seller_type:e.target.value as "store"|"user"})}><option value="store">Магазин AVERO</option><option value="user">От пользователя</option></select></label><small className="admin-hint">Товары от пользователей нельзя купить в рассрочку.</small><label>Состояние устройства<select value={productForm.condition} onChange={e => setProductForm({...productForm,condition:e.target.value,specifications:{...productForm.specifications,battery_health:e.target.value==="new"?"100":""}})}><option value="new">Новый</option><option value="used">Б/у</option></select></label><div className="spec-editor"><div className="simple-variant-title">Технические характеристики для сравнения</div><p>Заполняй только подтверждённые характеристики. Пустые поля покупателям будут показаны как «Не указано».</p><div className="spec-editor-grid">{([["Здоровье аккумулятора, %","battery_health",productForm.condition==="new"?"Для нового устройства — автоматически 100%":"Укажите фактическое значение: 70–100%"],["Процессор / чипсет","chipset","Например: Apple A19 Pro"],["CPU","cpu","Например: 6 ядер"],["Графика (GPU)","gpu","Например: 6-ядерный GPU"],["Экран","display","Например: 6.9 дюйма, 2868×1320"],["Тип экрана","display_tech","OLED / AMOLED / IPS"],["Частота обновления","refresh_rate","Например: 120 Гц"],["Основные камеры","rear_camera","Например: 48 + 48 + 48 Мп"],["Фронтальная камера","front_camera","Например: 18 Мп"],["Видеосъёмка","video","Например: 4K 60 fps"],["Батарея, мА·ч","battery_mah","Например: 5088"],["Проводная зарядка","charging","Например: 40 Вт"],["Беспроводная зарядка","wireless_charging","MagSafe / Qi2, мощность"],["Операционная система","os","Например: iOS 26"],["Защита","protection","Например: IP68"],["Вес, г","weight_g","Например: 233"],["Связь и интерфейсы","connectivity","5G, Wi-Fi, Bluetooth, NFC, USB-C"],["SIM","sim","Например: nano-SIM + eSIM"],["Дополнительно","extras","Стереодинамики, материалы корпуса и т. д."]] as [string,keyof ProductSpecs,string][]).map(([label,key,placeholder])=><label key={key}>{label}<input value={productForm.specifications[key]} placeholder={placeholder} onChange={e=>setProductForm({...productForm,specifications:{...productForm.specifications,[key]:e.target.value}})}/></label>)}</div></div>
-            <label className="photo-upload-label">Фотография товара<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setMainPhotoFile(e.target.files?.[0] || null)} />{mainPhotoFile && <small>{mainPhotoFile.name}</small>}</label>
+            <label className="photo-upload-label">Фотографии товара (до 5)<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => {const selected=Array.from(e.target.files || []);const current=editingProductId?adminProducts.find(p=>p.id===editingProductId):null;const existing=current?(current.gallery_images?.length || (current.image_url?1:0)):0;const available=Math.max(0,5-existing);if(selected.length>available){setAdminError(`Для этого товара можно добавить ещё ${available} фото (максимум 5 всего).`);e.target.value="";return;}setProductPhotoFiles(selected);setAdminError("");}} />{productPhotoFiles.length>0 && <small>Выбрано: {productPhotoFiles.length} · {productPhotoFiles.map(f=>f.name).join(", ")}</small>}<small>JPG, PNG или WEBP · до 8 МБ каждое. При редактировании новые фото добавятся к существующим.</small></label>
             <div className="simple-variant-title">Цена и комплектация</div>
             {productForm.variants.map((variant,index) => <div className="simple-variant-fields" key={index}>
               <input required placeholder="Цвет" value={variant.color} onChange={e => updateVariant(index,"color",e.target.value)} />
