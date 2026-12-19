@@ -15,7 +15,7 @@ def list_products(db: Session, include_inactive: bool = False):
 def create_product(db: Session, payload):
     product = Product(
         brand=payload.brand, model=payload.model, description=payload.description,
-        condition=payload.condition, specifications=payload.specifications,
+        condition=payload.condition, seller_type=payload.seller_type, specifications=payload.specifications,
         image_url=payload.image_url,
         gallery_images=payload.gallery_images,
     )
@@ -89,8 +89,14 @@ def create_order(db, variant_id, name, phone, address, telegram_id=None):
 
 
 def create_application(db, variant_id, name, phone, address, telegram_id=None):
-    if db.get(ProductVariant, variant_id) is None:
+    variant = db.get(ProductVariant, variant_id)
+    if variant is None:
         return None
+    product = db.get(Product, variant.product_id)
+    if product is None:
+        return None
+    if product.seller_type == "user":
+        raise ValueError("Товары от пользователей нельзя приобрести в рассрочку. Выберите товар магазина AVERO.")
     customer = customer_for(db, name, phone, address, telegram_id)
     application = InstallmentApplication(customer_id=customer.id, variant_id=variant_id)
     db.add(application)
