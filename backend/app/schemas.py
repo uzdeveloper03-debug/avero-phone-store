@@ -16,6 +16,7 @@ class ProductCreate(BaseModel):
     description: str = Field(default="", max_length=5000)
     specifications: dict[str, str] = Field(default_factory=dict)
     condition: Literal["new", "used"] = "new"
+    seller_type: Literal["store", "user"] = "store"
     image_url: str | None = None
     gallery_images: list[str] = Field(default_factory=list, max_length=20)
     variants: list[VariantIn] = Field(min_length=1)
@@ -44,6 +45,7 @@ class ProductOut(BaseModel):
     id: int
     discount_percent: int = Field(default=0, ge=0, le=90)
     is_featured: bool = False
+    seller_type: Literal["store", "user"] = "store"
     brand: str
     model: str
     description: str
@@ -107,6 +109,7 @@ class ProductUpdate(BaseModel):
     description: str = Field(default="", max_length=5000)
     specifications: dict[str, str] = Field(default_factory=dict)
     condition: Literal["new", "used"] = "new"
+    seller_type: Literal["store", "user"] = "store"
     variants: list[VariantEditIn] = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")
