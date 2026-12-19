@@ -143,6 +143,7 @@ export default function App() {
     variants: [{ color: "Black", storage_gb: "256", ram_gb: "8", price_uzs: "" }]
   });
   const [productSaving, setProductSaving] = useState(false);
+  const [deletingProductId, setDeletingProductId] = useState<number | null>(null);
   const [adminNotice, setAdminNotice] = useState("");
   const [passportPreview, setPassportPreview] = useState<{ id: number; url: string; filename: string } | null>(null);
 
@@ -459,6 +460,19 @@ export default function App() {
     } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось изменить товар"); }
   }
 
+  async function deleteProduct(product: Product) {
+    const title = `${product.brand} ${product.model}`;
+    if (!window.confirm(`Удалить товар «${title}» без возможности восстановления? Если он связан с заказами или заявками, сервер заблокирует удаление.`)) return;
+    setDeletingProductId(product.id); setAdminError(""); setAdminNotice("");
+    try {
+      await api(`/api/admin/products/${product.id}`, { method: "DELETE" });
+      if (editingProductId === product.id) resetProductForm();
+      setAdminNotice(`Товар «${title}» удалён.`);
+      await loadAdmin(); await loadProducts();
+    } catch (error) { setAdminError(error instanceof Error ? error.message : "Не удалось удалить товар"); }
+    finally { setDeletingProductId(null); }
+  }
+
   const optimizedImage = (url: string, width: number) => `https://images.weserv.nl/?url=${encodeURIComponent(url)}&w=${width}&h=${width}&fit=contain&output=webp&q=78`;
   const productColors = (product: Product) => Array.from(new Set(product.variants.map(v => v.color)));
   const discountedPrice = (price: string | number, product: Product) => Math.round(Number(price || 0) * (100 - (product.discount_percent || 0)) / 100);
@@ -663,7 +677,7 @@ export default function App() {
           <button className="choose" disabled={productSaving}>{productSaving ? "Сохраняем…" : editingProductId ? "Сохранить изменения" : "Добавить в каталог"}</button>
         </form>
         <div className="admin-block-title"><h2>Мои товары · {adminProducts.length}</h2><span className="admin-hint">Нажми «Изменить», чтобы обновить карточку</span></div>
-        <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className="icon-button" aria-label="Редактировать товар" onClick={() => editProduct(p)}>Изменить</button><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button></div>)}</div>
+        <div className="admin-product-list">{adminProducts.map(p => <div className="admin-product" key={p.id}><div className="admin-product-thumb">{p.image_url ? <img src={p.image_url} alt="" loading="lazy" decoding="async" /> : <ImageIcon />}</div><div><b>{p.brand} {p.model}</b><small>{p.variants.length} вариантов · {p.is_active ? "В каталоге" : "Скрыт"}</small></div><button className="icon-button" aria-label="Редактировать товар" onClick={() => editProduct(p)}>Изменить</button><button className={p.is_active ? "small-toggle active" : "small-toggle"} onClick={() => toggleProduct(p)}>{p.is_active ? "Скрыть" : "Показать"}</button><button type="button" className="small-toggle delete-product-button" disabled={deletingProductId===p.id} onClick={() => deleteProduct(p)}>{deletingProductId===p.id ? "Удаляем…" : "Удалить"}</button></div>)}</div>
       </>}
       {!adminLoading && adminSection === "discounts" && <>
         <div className="discounts-intro"><div className="discounts-icon"><Percent size={22}/></div><div><span className="statistics-kicker">AVERO · PROMOTIONS</span><h2>Управление скидками</h2><p>Установите процент для товара — скидка автоматически применится ко всем его цветам и вариантам памяти.</p></div></div>
