@@ -596,7 +596,7 @@ def admin_products(db: Session = Depends(get_db), admin: dict = Depends(require_
             "id": product.id, "brand": product.brand, "model": product.model,
             "description": product.description, "specifications": product.specifications or {}, "condition": product.condition,
             "image_url": product.image_url, "gallery_images": product.gallery_images or [], "is_active": product.is_active,
-            "discount_percent": product.discount_percent or 0, "is_featured": product.is_featured or False,
+            "discount_percent": product.discount_percent or 0, "is_featured": product.is_featured or False, "seller_type": product.seller_type or "store",
             "variants": [
                 {
                     "id": variant.id, "color": variant.color,
@@ -636,6 +636,7 @@ def admin_update_product(
     product.description = payload.description
     product.specifications = payload.specifications
     product.condition = payload.condition
+    product.seller_type = payload.seller_type
     for item in payload.variants:
         values = item.model_dump(exclude={"id"})
         if item.id is None:
@@ -861,9 +862,12 @@ def tolovgo_callback(
 @app.post("/api/installment-applications", status_code=201)
 def installment(payload: InstallmentIn, db: Session = Depends(get_db),
                 telegram_user: dict = Depends(require_telegram_user)):
-    application = create_application(
-        db, **payload.model_dump(exclude={"term_months"}), telegram_id=int(telegram_user["id"])
-    )
+    try:
+        application = create_application(
+            db, **payload.model_dump(exclude={"term_months"}), telegram_id=int(telegram_user["id"])
+        )
+    except ValueError as exc:
+        raise HTTPException(403, str(exc)) from exc
     if application is None:
         raise HTTPException(404, "Variant not found")
     return {"id": application.id, "status": application.status, "term_months": 12}
