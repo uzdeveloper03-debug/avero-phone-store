@@ -393,6 +393,10 @@ nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
 .detail-gallery .detail-slide img{width:100%!important;height:100%!important;max-width:100%!important;object-fit:cover!important;object-position:center!important;transform:none!important;border:0!important;border-radius:0!important;background:transparent!important;filter:none!important}
 
 
+.seller-source-badge{display:inline-flex;align-items:center;width:max-content;max-width:100%;margin:4px 0 7px;padding:4px 8px;border:1px solid #42638b;border-radius:7px;font-size:9px;font-weight:700;color:#a8dfff;background:#142a43}
+.seller-source-badge.from-user{border-color:#80624a;color:#ffd2a0;background:#352719}
+.seller-notice{margin:10px 0;padding:11px 12px;border:1px solid #80624a;border-radius:11px;background:#2b211a;color:#ffd2a0;font-size:12px;line-height:1.45}
+
 /* User analytics — responsive dashboard */
 .statistics-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:8px 0 18px}
 .statistics-header h2{font-size:19px;margin:7px 0 5px;color:#f5f5fc}
