@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Search, SlidersHorizontal, Smartphone, CreditCard, Package, Home, ChevronRight, ChevronLeft,
+  Search, Smartphone, CreditCard, Package, Home, ChevronRight, ChevronLeft,
   Globe2, X, ShieldCheck, Plus, RefreshCw, Check, Ban,
   Box, Image as ImageIcon, ExternalLink, Users, Activity, CalendarDays, BarChart3, Percent, Flame, Star
 } from "lucide-react";
@@ -93,8 +93,6 @@ export default function App() {
   const [productsLoading, setProductsLoading] = useState(true);
   const [apiError, setApiError] = useState("");
   const [query, setQuery] = useState("");
-  const [sortBy, setSortBy] = useState("newest");
-  const [conditionFilter, setConditionFilter] = useState("all");
   const [compareIds, setCompareIds] = useState<number[]>([]);
   const [showCompare, setShowCompare] = useState(false);
   const [adminOrderSearch, setAdminOrderSearch] = useState("");
@@ -103,7 +101,6 @@ export default function App() {
   const [tab, setTab] = useState<"home" | "install" | "orders" | "admin">("home");
   const [adminSection, setAdminSection] = useState<"overview" | "statistics" | "broadcast" | "products" | "discounts" | "orders" | "applications" | "settings">("overview");
   const [lang, setLang] = useState<"ru" | "uz">("ru");
-  const [category, setCategory] = useState("Все");
   const [chosen, setChosen] = useState<Product | null>(null);
   const [chosenImageIndex, setChosenImageIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -258,9 +255,9 @@ export default function App() {
   }, [tab, isAdmin, loadOrders, loadAdmin]);
 
   const filtered = useMemo(() => {
-    const list = products.filter(p => (category === "Все" || p.brand === category) && (conditionFilter === "all" || p.condition === conditionFilter) && (`${p.brand} ${p.model}`).toLowerCase().includes(query.toLowerCase()));
-    return [...list].sort((a,b) => { const rank=(p:Product)=>(p.discount_percent||0)>0?2:p.is_featured?1:0; if(rank(a)!==rank(b)) return rank(b)-rank(a); if (sortBy === "name") return (a.brand+a.model).localeCompare(b.brand+b.model); const price=(p:Product)=>Math.min(...p.variants.map(v=>Number(v.price_uzs)).filter(Number.isFinite)); if(sortBy==="price_asc") return price(a)-price(b); if(sortBy==="price_desc") return price(b)-price(a); return b.id-a.id; });
-  }, [products, category, query, conditionFilter, sortBy]);
+    const list = products.filter(p => `${p.brand} ${p.model}`.toLowerCase().includes(query.trim().toLowerCase()));
+    return [...list].sort((a,b) => { const rank=(p:Product)=>(p.discount_percent||0)>0?2:p.is_featured?1:0; if(rank(a)!==rank(b)) return rank(b)-rank(a); return b.id-a.id; });
+  }, [products, query]);
   const comparedProducts = products.filter(p => compareIds.includes(p.id));
   const toggleCompare = (id:number) => setCompareIds(current => current.includes(id) ? current.filter(x=>x!==id) : current.length<3 ? [...current,id] : current);
 
@@ -548,9 +545,7 @@ export default function App() {
 
     {tab === "home" && <>
       <section className="hero"><div className="eyebrow">AVERO PREMIUM STORE</div><h1>{lang === "uz" && botSettings.hero_title === "Технологии ближе" ? t.hero : botSettings.hero_title || t.hero}<br /><span>{tx("в твоём стиле.","oʻz uslubingda.")}</span></h1><p>{lang === "uz" && botSettings.hero_subtitle === "Выбирай свой следующий смартфон" ? t.sub : botSettings.hero_subtitle || t.sub}</p><div className="orb orb1" /><div className="orb orb2" /><div className="hero-foot">{tx("НОВАЯ КОЛЛЕКЦИЯ","YANGI TOʻPLAM")} <ChevronRight size={15} /></div></section>
-      <div className="categories">{[t.all, ...Array.from(new Set(products.map(p => p.brand)))].map(item => <button key={item} className={category === (item === t.all ? "Все" : item) ? "active" : ""} onClick={() => setCategory(item === t.all ? "Все" : item)}>{item}</button>)}</div>
       {botSettings.announcement_text && <div className="store-announcement">{botSettings.announcement_text}</div>}
-      <div className="catalog-tools"><label>{tx("Состояние","Holati")} <select value={conditionFilter} onChange={e=>setConditionFilter(e.target.value)}><option value="all">{tx("Любое","Barchasi")}</option><option value="new">{tx("Новый","Yangi")}</option><option value="used">{tx("Б/у","Ishlatilgan")}</option></select></label><label>{tx("Сортировка","Saralash")} <select value={sortBy} onChange={e=>setSortBy(e.target.value)}><option value="newest">{tx("Сначала новые","Avval yangilari")}</option><option value="price_asc">{tx("Сначала дешевле","Avval arzonlari")}</option><option value="price_desc">{tx("Сначала дороже","Avval qimmatlari")}</option><option value="name">{tx("По названию","Nomi boʻyicha")}</option></select></label></div>
       <div className="section-title"><div><small>{tx("ПОДОБРАНО ДЛЯ ВАС","SIZ UCHUN TANLANDI")}</small><h2>{t.catalog}</h2></div><span>{filtered.length} {tx("моделей","ta model")}</span></div>
       {compareIds.length > 0 && <div className="compare-tray"><span>{tx("Выбрано для сравнения:","Taqqoslash uchun tanlandi:")} {compareIds.length}/3</span><button onClick={() => setShowCompare(true)}>{tx("Сравнить","Taqqoslash")}</button><button onClick={() => setCompareIds([])}>{tx("Очистить","Tozalash")}</button></div>}
       {productsLoading ? <div className="empty-state"><RefreshCw className="spin" />{ui.loading}</div> : apiError ? <div className="empty-state error">{apiError}<button className="retry" onClick={loadProducts}>{tx("Повторить","Qayta urinish")}</button></div> : filtered.length ? <div className="products">{filtered.map(p => productCard(p))}</div> : <div className="empty-state">{ui.noProducts}</div>}
