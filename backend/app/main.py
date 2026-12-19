@@ -683,6 +683,11 @@ async def admin_upload_product_photo(
         raise HTTPException(404, "Product not found")
     if slot not in {"main", "gallery"}:
         raise HTTPException(422, "slot must be main or gallery")
+    if slot == "gallery":
+        current_gallery = list(product.gallery_images or [])
+        current_count = len(current_gallery) if current_gallery else (1 if product.image_url else 0)
+        if current_count >= 5:
+            raise HTTPException(409, "Для товара уже загружено максимальное количество фотографий — 5")
     allowed = {"image/jpeg", "image/png", "image/webp"}
     if file.content_type not in allowed:
         raise HTTPException(415, "Загрузите JPG, PNG или WEBP")
@@ -705,7 +710,14 @@ async def admin_upload_product_photo(
         product.image_url = photo_url
         product.gallery_images = [photo_url]
     else:
-        product.gallery_images = list(product.gallery_images or []) + [photo_url]
+        product.gallery_images = list(product.gallery_images or [])
+        if not product.gallery_images and product.image_url:
+            product.gallery_images.append(product.image_url)
+        if len(product.gallery_images) >= 5:
+            db.delete(photo)
+            db.rollback()
+            raise HTTPException(409, "Для товара уже загружено максимальное количество фотографий — 5")
+        product.gallery_images.append(photo_url)
         if not product.image_url:
             product.image_url = photo_url
     db.commit()
