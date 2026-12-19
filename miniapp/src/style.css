@@ -517,3 +517,15 @@ nav button.selected svg{filter:drop-shadow(0 0 5px #54baff)}
 .gallery-pagination button.active{width:19px;background:#fff;}
 .gallery-count{position:absolute;z-index:3;right:11px;top:11px;padding:5px 9px;border:1px solid #ffffff24;border-radius:999px;background:#080f20a8;color:#fff;font-size:10px;font-weight:700;backdrop-filter:blur(10px);}
 @media(prefers-reduced-motion:reduce){.detail-gallery-track,.gallery-pagination button{transition:none}}
+
+
+/* Full-screen AVERO photo viewer */
+.detail-gallery .gallery-main{cursor:zoom-in}
+.photo-lightbox{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;gap:clamp(4px,2vw,24px);padding:54px 12px 28px;background:rgba(3,6,14,.97);backdrop-filter:blur(18px);overscroll-behavior:contain}
+.lightbox-image-wrap{position:relative;display:flex;align-items:center;justify-content:center;width:min(100%,1100px);height:100%;min-width:0}
+.lightbox-image{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:22px;box-shadow:0 18px 70px #0009;touch-action:pan-x pan-y pinch-zoom;user-select:none;-webkit-user-drag:none}
+.lightbox-close,.lightbox-arrow{position:absolute;z-index:2;display:grid;place-items:center;width:44px;height:44px;border:1px solid #ffffff24;border-radius:50%;background:#202b42eF;color:#fff;box-shadow:0 6px 24px #0007}
+.lightbox-close{top:14px;right:14px}
+.lightbox-arrow{position:relative;flex:0 0 44px}
+.lightbox-counter{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);padding:7px 12px;border:1px solid #ffffff20;border-radius:20px;background:#080d19c9;color:#fff;font-size:12px;font-weight:700;letter-spacing:.08em}
+@media(max-width:600px){.photo-lightbox{gap:2px;padding:58px 5px 22px}.lightbox-arrow{width:34px;height:42px;flex-basis:34px}.lightbox-image{border-radius:16px}.lightbox-close{top:12px;right:12px}}
