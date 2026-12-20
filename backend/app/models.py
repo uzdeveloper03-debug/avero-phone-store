@@ -62,6 +62,7 @@ class Order(Base):
     amount_uzs: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     status: Mapped[str] = mapped_column(String(32), default="awaiting_payment")
     payment_status: Mapped[str] = mapped_column(String(24), default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 class InstallmentApplication(Base):
