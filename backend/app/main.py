@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import re
@@ -15,12 +16,13 @@ from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401
 from app.core.config import get_settings
-from app.db import Base, engine, get_db
+from app.db import Base, engine, get_db, SessionLocal
 from app.models import BotAsset, BotSetting, Customer, InstallmentApplication, InstallmentDocument, Order, Payment, Product, ProductPhoto, ProductVariant, TelegramUser
 from app.payments import amount_to_uzs, create_checkout, fetch_tolovgo_status, verify_tolovgo_event, verify_tolovgo_signature
 from app.schemas import ApplicationDecision, CheckoutIn, InstallmentIn, ProductActiveUpdate, ProductDiscountUpdate, ProductFeaturedUpdate, ProductCreate, ProductOut, ProductUpdate, TelegramUserIn, LanguagePreferenceIn
 from app.security import require_admin, require_telegram_user
 from app.services import create_application, create_order, create_product, decide_application, list_products, upsert_telegram_user
+from app.order_expiration import expire_overdue_orders
 
 settings = get_settings()
 app = FastAPI(title="AVERO Phone Store API", version="0.2.0")
@@ -48,6 +50,36 @@ def passport_cipher() -> AESGCM:
 def dev_schema():
     if settings.app_env == "development":
         Base.metadata.create_all(bind=engine)
+
+
+_order_expiration_task: asyncio.Task | None = None
+
+
+async def order_expiration_worker() -> None:
+    """Expire unpaid orders in the background; provider failures are retried next cycle."""
+    while True:
+        try:
+            with SessionLocal() as db:
+                expire_overdue_orders(db)
+        except Exception as exc:
+            print(f"Unpaid-order expiration check failed: {type(exc).__name__}")
+        await asyncio.sleep(60)
+
+
+@app.on_event("startup")
+async def start_order_expiration_worker() -> None:
+    global _order_expiration_task
+    _order_expiration_task = asyncio.create_task(order_expiration_worker())
+
+
+@app.on_event("shutdown")
+async def stop_order_expiration_worker() -> None:
+    if _order_expiration_task is not None:
+        _order_expiration_task.cancel()
+        try:
+            await _order_expiration_task
+        except asyncio.CancelledError:
+            pass
 
 
 @app.on_event("startup")
@@ -567,7 +599,7 @@ def my_orders(db: Session = Depends(get_db),
         select(Order, ProductVariant, Product)
         .join(ProductVariant, Order.variant_id == ProductVariant.id)
         .join(Product, ProductVariant.product_id == Product.id)
-        .where(Order.customer_id == customer.id)
+        .where(Order.customer_id == customer.id, Order.status != "expired")
         .order_by(Order.id.desc())
         .limit(100)
     ).all()
@@ -795,6 +827,8 @@ def start_tolovgo_payment(
     customer = db.get(Customer, order_record.customer_id)
     if customer is None or customer.telegram_id != int(telegram_user["id"]):
         raise HTTPException(404, "Order not found")
+    if order_record.status == "expired" or order_record.payment_status == "expired":
+        raise HTTPException(409, "Order payment window has expired")
     if order_record.payment_status == "paid":
         raise HTTPException(409, "Order is already paid")
     existing = db.scalar(select(Payment).where(
@@ -1044,6 +1078,7 @@ def admin_orders(db: Session = Depends(get_db), admin: dict = Depends(require_ad
         .join(Customer, Order.customer_id == Customer.id)
         .join(ProductVariant, Order.variant_id == ProductVariant.id)
         .join(Product, ProductVariant.product_id == Product.id)
+        .where(Order.status != "expired")
         .order_by(Order.id.desc())
         .limit(100)
     ).all()
