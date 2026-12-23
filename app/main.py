@@ -87,7 +87,7 @@ def me(db,uid):
  if not p: raise HTTPException(404,'Сначала создайте анкету')
  return p
 def has_link(value):
- return bool(re.search(r'(?i)(https?://|www\.|t\.me/|telegram\.me/|\b[a-z0-9-]+\.(?:com|net|org|uz|ru|io|me|co|info|biz|xyz|app|dev)\b)',value or ''))
+ return bool(re.search(r'(?i)(https?://|www\.|t\.me/|telegram\.me/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b)',value or ''))
 def age(b):
  n=date.today().year-b.year-((date.today().month,date.today().day)<(b.month,b.day))
  if n<18: raise HTTPException(403,'Только 18+');
