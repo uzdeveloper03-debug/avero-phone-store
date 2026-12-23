@@ -54,3 +54,8 @@ nav button.active:after{content:"";position:absolute;bottom:4px;left:36%;right:3
 header .ghost{display:inline-flex;align-items:center;justify-content:center;min-height:43px;padding:10px 16px;border:1px solid #795064;border-radius:15px;background:linear-gradient(145deg,#3a2231,#21131d);color:#f4c7d5;font-size:11px;font-weight:700;letter-spacing:.12em;box-shadow:0 5px 18px #d45d8c20,inset 0 1px #ffffff16;transition:background .2s,border-color .2s,box-shadow .2s,transform .2s}
 header .ghost:active{transform:scale(.96);background:linear-gradient(135deg,#a64e70,#6c304c);border-color:#c17b96;color:#fff0f4;box-shadow:0 5px 18px #d45d8c40,inset 0 1px #ffffff38}
 header b{display:flex;align-items:center;letter-spacing:.25em}
+
+
+.virtual-badge{display:inline-flex;align-items:center;gap:5px;width:max-content;margin:7px 0 3px;padding:6px 11px;border:1px solid rgba(232,160,177,.42);border-radius:999px;background:linear-gradient(135deg,rgba(93,37,58,.92),rgba(36,22,32,.95));color:#f3c4d0;font-size:11px;font-weight:700;letter-spacing:.02em;box-shadow:0 0 15px rgba(190,90,120,.12)}
+.virtual-disclosure{display:block;max-width:240px;margin:4px 0 7px;color:#d7aeba;font-size:11px;line-height:1.4}
+#videoCall:disabled{opacity:.35;filter:grayscale(1);pointer-events:none}
