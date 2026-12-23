@@ -28,3 +28,8 @@ class Block(Base):
  __tablename__='blocks'
  id:Mapped[int]=mapped_column(Integer,primary_key=True); blocker_id:Mapped[int]=mapped_column(ForeignKey('profiles.id')); blocked_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'))
  __table_args__=(UniqueConstraint('blocker_id','blocked_id'),)
+
+class Pass(Base):
+ __tablename__='passes'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True); from_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True); to_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True)
+ __table_args__=(UniqueConstraint('from_id','to_id'),)
