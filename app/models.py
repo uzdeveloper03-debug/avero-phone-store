@@ -1,0 +1,30 @@
+from datetime import datetime
+from sqlalchemy import String,Integer,Date,DateTime,Text,Boolean,ForeignKey,UniqueConstraint
+from sqlalchemy.orm import Mapped,mapped_column
+from .db import Base
+class Profile(Base):
+ __tablename__='profiles'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ telegram_id:Mapped[int]=mapped_column(Integer,unique=True,index=True)
+ name:Mapped[str]=mapped_column(String(40)); birth_date:Mapped[object]=mapped_column(Date)
+ gender:Mapped[str]=mapped_column(String(16)); looking_for:Mapped[str]=mapped_column(String(16)); city:Mapped[str]=mapped_column(String(60))
+ bio:Mapped[str]=mapped_column(String(500),default=''); interests:Mapped[str]=mapped_column(String(500),default=''); photos:Mapped[str]=mapped_column(Text,default='')
+ active:Mapped[bool]=mapped_column(Boolean,default=True); created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
+class Like(Base):
+ __tablename__='likes'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True); from_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True); to_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True)
+ __table_args__=(UniqueConstraint('from_id','to_id'),)
+class Match(Base):
+ __tablename__='matches'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True); user1_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True); user2_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True); created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
+ __table_args__=(UniqueConstraint('user1_id','user2_id'),)
+class Message(Base):
+ __tablename__='messages'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True); match_id:Mapped[int]=mapped_column(ForeignKey('matches.id'),index=True); sender_id:Mapped[int]=mapped_column(ForeignKey('profiles.id')); body:Mapped[str]=mapped_column(String(2000)); created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
+class Report(Base):
+ __tablename__='reports'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True); reporter_id:Mapped[int]=mapped_column(ForeignKey('profiles.id')); target_id:Mapped[int]=mapped_column(ForeignKey('profiles.id')); reason:Mapped[str]=mapped_column(String(500)); status:Mapped[str]=mapped_column(String(20),default='new')
+class Block(Base):
+ __tablename__='blocks'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True); blocker_id:Mapped[int]=mapped_column(ForeignKey('profiles.id')); blocked_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'))
+ __table_args__=(UniqueConstraint('blocker_id','blocked_id'),)

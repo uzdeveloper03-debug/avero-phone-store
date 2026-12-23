@@ -1,0 +1,127 @@
+import asyncio,logging
+from contextlib import asynccontextmanager
+from datetime import date,datetime
+from pathlib import Path
+from fastapi import FastAPI,Depends,HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel,Field
+from sqlalchemy.orm import Session
+from sqlalchemy import select,or_,and_,desc
+from aiogram import Bot,Dispatcher
+from aiogram.filters import CommandStart
+from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo
+from .config import settings
+from .db import Base,engine,get_db
+from .models import Profile,Like,Match,Message,Report,Block
+from .security import telegram_user
+logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
+@asynccontextmanager
+async def lifespan(app):
+ Base.metadata.create_all(engine); bot=None; task=None
+ if settings.bot_token:
+  bot=Bot(settings.bot_token); dp=Dispatcher()
+  @dp.message(CommandStart())
+  async def start(m:TMessage):
+   kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
+   await m.answer('Добро пожаловать в Tanishuv! 💜\nЗнакомства только для взрослых 18+. Подтвердите возраст в приложении.\n\n18+ tanishuv platformasi.',reply_markup=kb)
+  task=asyncio.create_task(dp.start_polling(bot))
+ else: log.warning('BOT_TOKEN empty: bot disabled')
+ yield
+ if bot:
+  await dp.stop_polling()
+  if task: task.cancel()
+  await bot.session.close()
+app=FastAPI(title='Tanishuv',lifespan=lifespan)
+static=Path(__file__).resolve().parent.parent/'web';app.mount('/assets',StaticFiles(directory=static),name='assets')
+@app.get('/')
+def home(): return FileResponse(static/'index.html')
+@app.get('/health')
+def health(): return {'status':'ok','service':'tanishuv-app','bot_configured':bool(settings.bot_token)}
+class ProfileIn(BaseModel):
+ name:str=Field(min_length=2,max_length=40);birth_date:date;gender:str;looking_for:str;city:str=Field(min_length=2,max_length=60);bio:str=Field(default='',max_length=500);interests:list[str]=Field(default_factory=list,max_length=15);photos:list[str]=Field(default_factory=list,max_length=5)
+class Target(BaseModel): target_id:int
+class MessageIn(BaseModel): body:str=Field(min_length=1,max_length=2000)
+class ReportIn(BaseModel): target_id:int;reason:str=Field(min_length=3,max_length=500)
+def me(db,uid):
+ p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
+ if not p: raise HTTPException(404,'Сначала создайте анкету')
+ return p
+def age(b):
+ n=date.today().year-b.year-((date.today().month,date.today().day)<(b.month,b.day))
+ if n<18: raise HTTPException(403,'Только 18+');
+ if n>100: raise HTTPException(400,'Проверьте дату рождения')
+ return n
+def view(p): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':p.photos.splitlines()[:5]}
+@app.get('/api/me')
+def get_me(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=db.scalar(select(Profile).where(Profile.telegram_id==uid));return {'profile':view(p) if p else None}
+@app.post('/api/profile')
+def save(d:ProfileIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ age(d.birth_date)
+ if d.gender not in ('male','female') or d.looking_for not in ('male','female','any'): raise HTTPException(400,'Неверные настройки пола')
+ p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
+ if not p: p=Profile(telegram_id=uid,name=d.name,birth_date=d.birth_date,gender=d.gender,looking_for=d.looking_for,city=d.city);db.add(p)
+ p.name=d.name.strip();p.birth_date=d.birth_date;p.gender=d.gender;p.looking_for=d.looking_for;p.city=d.city.strip();p.bio=d.bio.strip();p.interests=','.join(x.strip()[:30] for x in d.interests if x.strip())[:500];p.photos='\n'.join(x for x in d.photos if x.startswith('https://'))[:2500];p.active=True;db.commit();return {'ok':True,'profile':view(p)}
+@app.get('/api/discover')
+def discover(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);excluded={p.id}|{x[0] for x in db.query(Like.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Block.blocked_id).filter_by(blocker_id=p.id).all()}|{x[0] for x in db.query(Block.blocker_id).filter_by(blocked_id=p.id).all()}
+ q=select(Profile).where(Profile.active.is_(True),Profile.id.not_in(excluded))
+ if p.looking_for!='any':q=q.where(Profile.gender==p.looking_for)
+ q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.id).limit(1));return {'profile':view(x) if x else None}
+@app.post('/api/like')
+def like(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);x=db.get(Profile,d.target_id)
+ if not x or x.id==p.id or not x.active:raise HTTPException(404,'Анкета недоступна')
+ if not db.scalar(select(Like).where(Like.from_id==p.id,Like.to_id==x.id)):db.add(Like(from_id=p.id,to_id=x.id));db.flush()
+ mutual=db.scalar(select(Like).where(Like.from_id==x.id,Like.to_id==p.id));matched=False
+ if mutual:
+  a,b=sorted((p.id,x.id))
+  if not db.scalar(select(Match).where(Match.user1_id==a,Match.user2_id==b)):db.add(Match(user1_id=a,user2_id=b));matched=True
+ db.commit();return {'matched':matched,'name':x.name}
+@app.post('/api/pass')
+def skip(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid)
+ if not db.scalar(select(Like).where(Like.from_id==p.id,Like.to_id==d.target_id)):db.add(Like(from_id=p.id,to_id=d.target_id));db.commit()
+ return {'ok':True}
+def match_for(db,mid,p):
+ m=db.get(Match,mid)
+ if not m or p.id not in (m.user1_id,m.user2_id):raise HTTPException(404,'Чат не найден')
+ other=m.user2_id if p.id==m.user1_id else m.user1_id
+ if db.scalar(select(Block).where(or_(and_(Block.blocker_id==p.id,Block.blocked_id==other),and_(Block.blocker_id==other,Block.blocked_id==p.id)))):raise HTTPException(403,'Чат недоступен')
+ return m
+@app.get('/api/matches')
+def matches(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);rows=db.scalars(select(Match).where(or_(Match.user1_id==p.id,Match.user2_id==p.id)).order_by(desc(Match.created_at))).all();out=[]
+ for m in rows:
+  x=db.get(Profile,m.user2_id if m.user1_id==p.id else m.user1_id)
+  if x:out.append({'id':m.id,'profile':view(x)})
+ return {'matches':out}
+@app.get('/api/matches/{mid}/messages')
+def get_messages(mid:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);match_for(db,mid,p);rows=db.scalars(select(Message).where(Message.match_id==mid).order_by(Message.id).limit(200)).all();return {'messages':[{'id':x.id,'mine':x.sender_id==p.id,'body':x.body} for x in rows]}
+@app.post('/api/matches/{mid}/messages')
+def send(mid:int,d:MessageIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);match_for(db,mid,p);body=d.body.strip()
+ if not body:raise HTTPException(400,'Пустое сообщение')
+ recent=db.scalar(select(Message).where(Message.sender_id==p.id).order_by(desc(Message.id)).limit(1))
+ if recent and (datetime.utcnow()-recent.created_at).total_seconds()<1:raise HTTPException(429,'Подождите секунду')
+ db.add(Message(match_id=mid,sender_id=p.id,body=body));db.commit();return {'ok':True}
+@app.post('/api/report')
+def report(d:ReportIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid)
+ if d.target_id==p.id or not db.get(Profile,d.target_id):raise HTTPException(404,'Анкета не найдена')
+ db.add(Report(reporter_id=p.id,target_id=d.target_id,reason=d.reason.strip()));db.commit();return {'ok':True}
+@app.post('/api/block')
+def block(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid)
+ if not db.scalar(select(Block).where(Block.blocker_id==p.id,Block.blocked_id==d.target_id)):db.add(Block(blocker_id=p.id,blocked_id=d.target_id));db.commit()
+ return {'ok':True}
+@app.post('/api/pause')
+def pause(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);p.active=not p.active;db.commit();return {'active':p.active}
+@app.delete('/api/profile')
+def delete(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid)
+ for model,cond in [(Message,Message.sender_id==p.id),(Report,or_(Report.reporter_id==p.id,Report.target_id==p.id)),(Like,or_(Like.from_id==p.id,Like.to_id==p.id)),(Match,or_(Match.user1_id==p.id,Match.user2_id==p.id)),(Block,or_(Block.blocker_id==p.id,Block.blocked_id==p.id))]:db.query(model).filter(cond).delete(synchronize_session=False)
+ db.delete(p);db.commit();return {'ok':True}
