@@ -70,8 +70,14 @@ async def lifespan(app):
     db.commit()
    finally: db.close()
    ru=language=='ru'
-   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть Tanishuv 💜' if ru else 'Tanishuvni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]])
-   await c.message.answer('\u2060',reply_markup=kb)
+   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть LOVEE 💜' if ru else 'LOVEEni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]])
+   from .db import engine
+   with engine.connect() as conn:
+    row=conn.execute(text("SELECT value FROM app_settings WHERE key='welcome_photo_file_id'")).first()
+   if row and row[0]:
+    await c.message.answer_photo(photo=row[0],reply_markup=kb)
+   else:
+    await c.message.answer('\u2060',reply_markup=kb)
    await c.answer()
   welcome_upload_waiting=set()
   @dp.message(Command('setwelcomephoto'))
