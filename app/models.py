@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String,Integer,BigInteger,Date,DateTime,Text,Boolean,ForeignKey,UniqueConstraint
+from sqlalchemy import String,Integer,BigInteger,Date,DateTime,Text,Boolean,ForeignKey,UniqueConstraint,LargeBinary
 from sqlalchemy.orm import Mapped,mapped_column
 from .db import Base
 class Profile(Base):
@@ -38,3 +38,21 @@ class LanguagePreference(Base):
  __tablename__='language_preferences'
  telegram_id:Mapped[int]=mapped_column(BigInteger,primary_key=True)
  language:Mapped[str]=mapped_column(String(2),default='ru')
+
+class Photo(Base):
+ __tablename__='profile_photos'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ profile_id:Mapped[int]=mapped_column(ForeignKey('profiles.id',ondelete='CASCADE'),index=True)
+ mime_type:Mapped[str]=mapped_column(String(40))
+ data:Mapped[bytes]=mapped_column(LargeBinary)
+ created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
+
+class CallSignal(Base):
+ __tablename__='call_signals'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ match_id:Mapped[int]=mapped_column(ForeignKey('matches.id',ondelete='CASCADE'),index=True)
+ sender_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'))
+ recipient_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True)
+ kind:Mapped[str]=mapped_column(String(16))
+ payload:Mapped[str]=mapped_column(Text,default='')
+ created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
