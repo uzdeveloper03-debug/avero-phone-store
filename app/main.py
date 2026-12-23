@@ -39,7 +39,7 @@ async def lifespan(app):
   @dp.message(CommandStart())
   async def start(m:TMessage):
    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='🇷🇺 Русский',callback_data='lang:ru')],[InlineKeyboardButton(text="🇺🇿 O‘zbekcha",callback_data='lang:uz')]])
-   await m.answer('Добро пожаловать в Tanishuv! 💜\\nВыберите язык / Tilni tanlang:',reply_markup=kb)
+   await m.answer('Добро пожаловать в Tanishuv! 💜\nВыберите язык / Tilni tanlang:',reply_markup=kb)
   @dp.callback_query(lambda c: bool(c.data and c.data.startswith('lang:')))
   async def choose_language(c:CallbackQuery):
    language=c.data.split(':',1)[1]
@@ -55,7 +55,7 @@ async def lifespan(app):
    finally: db.close()
    ru=language=='ru'
    kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜' if ru else 'Tanishuvni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
-   await c.message.answer(('Язык выбран: Русский. Нажмите кнопку ниже, чтобы открыть приложение.\\nТолько для пользователей 18+.' if ru else 'Til tanlandi: O‘zbekcha. Ilovani ochish uchun pastdagi tugmani bosing.\\nFaqat 18+.'),reply_markup=kb)
+   await c.message.answer(('Язык выбран: Русский. Нажмите кнопку ниже, чтобы открыть приложение.\nТолько для пользователей 18+.' if ru else 'Til tanlandi: O‘zbekcha. Ilovani ochish uchun pastdagi tugmani bosing.\nFaqat 18+.'),reply_markup=kb)
    await c.answer()
   @dp.message(Command('help'))
   async def help_command(m:TMessage):
