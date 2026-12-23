@@ -14,7 +14,7 @@ from aiogram.filters import CommandStart,Command
 from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp,InlineKeyboardMarkup,InlineKeyboardButton,Update
 from .config import settings
 from .db import Base,engine,get_db
-from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference,Photo,CallSignal
+from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference,Photo,PendingPhoto,CallSignal
 from .security import telegram_user
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
 @asynccontextmanager
@@ -122,7 +122,13 @@ def save(d:ProfileIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  if any(has_link(x) for x in [d.name,d.city,d.bio,*d.interests,*d.photos]): raise HTTPException(400,'Ссылки запрещены в анкете')
  p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
  if not p: p=Profile(telegram_id=uid,name=d.name,birth_date=d.birth_date,gender=d.gender,looking_for=d.looking_for,city=d.city);db.add(p)
- p.name=d.name.strip();p.birth_date=d.birth_date;p.gender=d.gender;p.looking_for=d.looking_for;p.city=d.city.strip();p.bio=d.bio.strip();p.interests=','.join(x.strip()[:30] for x in d.interests if x.strip())[:500];p.photos='';p.active=True;db.commit();return {'ok':True,'profile':view(p,db)}
+ p.name=d.name.strip();p.birth_date=d.birth_date;p.gender=d.gender;p.looking_for=d.looking_for;p.city=d.city.strip();p.bio=d.bio.strip();p.interests=','.join(x.strip()[:30] for x in d.interests if x.strip())[:500];p.photos='';p.active=True;db.flush()
+ pending=db.scalars(select(PendingPhoto).where(PendingPhoto.telegram_id==uid).order_by(PendingPhoto.id)).all()
+ existing=db.scalar(select(Photo).where(Photo.profile_id==p.id))
+ for item in pending:
+  db.add(Photo(profile_id=p.id,mime_type=item.mime_type,data=item.data,is_primary=(not existing and item.id==pending[0].id)))
+  db.delete(item)
+ db.commit();return {'ok':True,'profile':view(p,db)}
 @app.get('/api/discover')
 def discover(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);excluded={p.id}|{x[0] for x in db.query(Like.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Pass.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Block.blocked_id).filter_by(blocker_id=p.id).all()}|{x[0] for x in db.query(Block.blocker_id).filter_by(blocked_id=p.id).all()}
@@ -178,17 +184,32 @@ def send(mid:int,d:MessageIn,uid:int=Depends(telegram_user),db:Session=Depends(g
 
 @app.post('/api/profile/photos')
 async def upload_photo(file:UploadFile=File(...),uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- p=me(db,uid)
- allowed={'image/jpeg':(b'\xff\xd8\xff','jpg'),'image/png':(b'\x89PNG\r\n\x1a\n','png'),'image/webp':(b'RIFF','webp')}
+ allowed={'image/jpeg':(bytes([255,216,255]),'jpg'),'image/png':(bytes([137,80,78,71,13,10,26,10]),'png'),'image/webp':(b'RIFF','webp')}
  if file.content_type not in allowed: raise HTTPException(400,'Поддерживаются JPG, PNG и WEBP')
  data=await file.read(8*1024*1024+1)
  if len(data)>8*1024*1024: raise HTTPException(413,'Максимальный размер фото — 8 МБ')
  magic,_=allowed[file.content_type]
  if not data.startswith(magic): raise HTTPException(400,'Файл не похож на изображение')
- count=len(db.scalars(select(Photo).where(Photo.profile_id==p.id)).all())
+ p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
+ if p:
+  count=len(db.scalars(select(Photo).where(Photo.profile_id==p.id)).all())
+  if count>=5: raise HTTPException(400,'Можно загрузить не более 5 фото')
+  photo=Photo(profile_id=p.id,mime_type=file.content_type,data=data,is_primary=(count==0));db.add(photo);db.commit();db.refresh(photo)
+  return {'id':photo.id,'url':'/api/photos/'+str(photo.id),'pending':False}
+ count=len(db.scalars(select(PendingPhoto).where(PendingPhoto.telegram_id==uid)).all())
  if count>=5: raise HTTPException(400,'Можно загрузить не более 5 фото')
- photo=Photo(profile_id=p.id,mime_type=file.content_type,data=data,is_primary=(count==0));db.add(photo);db.commit();db.refresh(photo)
- return {'id':photo.id,'url':'/api/photos/'+str(photo.id)}
+ photo=PendingPhoto(telegram_id=uid,mime_type=file.content_type,data=data);db.add(photo);db.commit();db.refresh(photo)
+ return {'id':photo.id,'url':'/api/pending-photos/'+str(photo.id),'pending':True}
+@app.get('/api/pending-photos/{photo_id}')
+def get_pending_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ photo=db.scalar(select(PendingPhoto).where(PendingPhoto.id==photo_id,PendingPhoto.telegram_id==uid))
+ if not photo: raise HTTPException(404,'Фото не найдено')
+ return Response(content=photo.data,media_type=photo.mime_type)
+@app.delete('/api/pending-photos/{photo_id}')
+def delete_pending_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ photo=db.scalar(select(PendingPhoto).where(PendingPhoto.id==photo_id,PendingPhoto.telegram_id==uid))
+ if not photo: raise HTTPException(404,'Фото не найдено')
+ db.delete(photo);db.commit();return {'ok':True}
 @app.post('/api/profile/photos/{photo_id}/main')
 def set_main_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);photo=db.get(Photo,photo_id)
@@ -203,13 +224,18 @@ def get_photo(photo_id:int,db:Session=Depends(get_db)):
  return Response(content=photo.data,media_type=photo.mime_type,headers={'Cache-Control':'public, max-age=86400'})
 @app.delete('/api/profile/photos/{photo_id}')
 def delete_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- p=me(db,uid);photo=db.get(Photo,photo_id)
- if not photo or photo.profile_id!=p.id: raise HTTPException(404,'Фото не найдено')
- was_main=photo.is_primary;db.delete(photo);db.flush()
- if was_main:
-  next_photo=db.scalar(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.id).limit(1))
-  if next_photo: next_photo.is_primary=True
- db.commit();return {'ok':True}
+ p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
+ if p:
+  photo=db.get(Photo,photo_id)
+  if photo and photo.profile_id==p.id:
+   was_main=photo.is_primary;db.delete(photo);db.flush()
+   if was_main:
+    next_photo=db.scalar(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.id).limit(1))
+    if next_photo: next_photo.is_primary=True
+   db.commit();return {'ok':True}
+ pending=db.scalar(select(PendingPhoto).where(PendingPhoto.id==photo_id,PendingPhoto.telegram_id==uid))
+ if pending: db.delete(pending);db.commit();return {'ok':True}
+ raise HTTPException(404,'Фото не найдено')
 @app.post('/api/matches/{mid}/signals')
 def send_signal(mid:int,d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);m=match_for(db,mid,p);kind=d.get('kind');payload=d.get('payload',{})
