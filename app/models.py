@@ -48,6 +48,13 @@ class Photo(Base):
  created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
  is_primary:Mapped[bool]=mapped_column(Boolean,default=False)
 
+class PendingPhoto(Base):
+ __tablename__='pending_profile_photos'
+ id:Mapped[int]=mapped_column(Integer,primary_key=True)
+ telegram_id:Mapped[int]=mapped_column(BigInteger,index=True)
+ mime_type:Mapped[str]=mapped_column(String(40))
+ data:Mapped[bytes]=mapped_column(LargeBinary)
+ created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
 class CallSignal(Base):
  __tablename__='call_signals'
  id:Mapped[int]=mapped_column(Integer,primary_key=True)
