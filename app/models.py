@@ -46,6 +46,7 @@ class Photo(Base):
  mime_type:Mapped[str]=mapped_column(String(40))
  data:Mapped[bytes]=mapped_column(LargeBinary)
  created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
+ is_primary:Mapped[bool]=mapped_column(Boolean,default=False)
 
 class CallSignal(Base):
  __tablename__='call_signals'
