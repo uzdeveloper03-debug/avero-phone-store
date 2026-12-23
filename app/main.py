@@ -16,7 +16,6 @@ from .config import settings
 from .db import Base,engine,get_db,SessionLocal
 from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference,Photo,PendingPhoto,CallSignal
 from .security import telegram_user
-from .virtuals import seed_virtual_profiles,virtual_reply
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
 @asynccontextmanager
 async def lifespan(app):
@@ -28,9 +27,15 @@ async def lifespan(app):
   conn.execute(text("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS persona_style VARCHAR(24) NOT NULL DEFAULT ''"))
   conn.execute(text("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS virtual_photo_url VARCHAR(300) NOT NULL DEFAULT ''"))
   conn.execute(text('UPDATE profile_photos SET is_primary=TRUE WHERE id IN (SELECT MIN(id) FROM profile_photos GROUP BY profile_id) AND profile_id NOT IN (SELECT profile_id FROM profile_photos WHERE is_primary=TRUE)'))
- seed_db=SessionLocal()
- try: seed_virtual_profiles(seed_db)
- finally: seed_db.close()
+  conn.execute(text('''DELETE FROM call_signals WHERE match_id IN (SELECT m.id FROM matches m JOIN profiles p ON p.id IN (m.user1_id,m.user2_id) WHERE p.is_virtual=TRUE) OR sender_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE) OR recipient_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('''DELETE FROM messages WHERE match_id IN (SELECT m.id FROM matches m JOIN profiles p ON p.id IN (m.user1_id,m.user2_id) WHERE p.is_virtual=TRUE) OR sender_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('''DELETE FROM matches WHERE user1_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE) OR user2_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('''DELETE FROM likes WHERE from_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE) OR to_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('''DELETE FROM passes WHERE from_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE) OR to_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('''DELETE FROM reports WHERE reporter_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE) OR target_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('''DELETE FROM blocks WHERE blocker_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE) OR blocked_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('''DELETE FROM profile_photos WHERE profile_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
+  conn.execute(text('DELETE FROM profiles WHERE is_virtual=TRUE'))
  bot=None; task=None; setup_task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher(); app.state.bot=bot; app.state.dp=dp
@@ -141,7 +146,7 @@ def discover(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);excluded={p.id}|{x[0] for x in db.query(Like.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Pass.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Block.blocked_id).filter_by(blocker_id=p.id).all()}|{x[0] for x in db.query(Block.blocker_id).filter_by(blocked_id=p.id).all()}
  q=select(Profile).where(Profile.active.is_(True),Profile.id.not_in(excluded))
  if p.looking_for!='any':q=q.where(Profile.gender==p.looking_for)
- q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.is_virtual.desc(),Profile.id).limit(1));return {'profile':view(x,db) if x else None}
+ q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.id).limit(1));return {'profile':view(x,db) if x else None}
 @app.get('/api/profiles/{profile_id}')
 def public_profile(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  viewer=me(db,uid);p=db.get(Profile,profile_id)
@@ -155,16 +160,10 @@ def like(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  if not x or x.id==p.id or not x.active:raise HTTPException(404,'Анкета недоступна')
  if not db.scalar(select(Like).where(Like.from_id==p.id,Like.to_id==x.id)):db.add(Like(from_id=p.id,to_id=x.id));db.flush()
  mutual=db.scalar(select(Like).where(Like.from_id==x.id,Like.to_id==p.id));matched=False
- if x.is_virtual and not mutual:
-  db.add(Like(from_id=x.id,to_id=p.id));db.flush();mutual=True
  if mutual:
   a,b=sorted((p.id,x.id));existing=db.scalar(select(Match).where(Match.user1_id==a,Match.user2_id==b))
   if not existing:
    match=Match(user1_id=a,user2_id=b);db.add(match);db.flush();matched=True
-   if x.is_virtual:
-    pref=db.get(LanguagePreference,uid);ru=not pref or pref.language=='ru'
-    greeting=('Привет! Рада нашему совпадению 🙂 Как тебя зовут?' if x.gender=='female' else 'Привет! Рад совпадению 🙂 Как проходит твой день?') if ru else ('Salom! Mos kelganimizdan xursandman 🙂 Ismingiz nima?' if x.gender=='female' else 'Salom! Mos kelganimizdan xursandman 🙂 Kuningiz qanday o‘tyapti?')
-    db.add(Message(match_id=match.id,sender_id=x.id,body=greeting))
  db.commit();return {'matched':matched,'name':x.name,'is_virtual':bool(x.is_virtual)}
 @app.post('/api/pass')
 def skip(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
@@ -186,7 +185,7 @@ def matches(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  return {'matches':out}
 @app.get('/api/matches/{mid}/messages')
 def get_messages(mid:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- p=me(db,uid);m=match_for(db,mid,p);other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);rows=db.scalars(select(Message).where(Message.match_id==mid).order_by(Message.id).limit(200)).all();return {'is_virtual':bool(other and other.is_virtual),'messages':[{'id':x.id,'mine':x.sender_id==p.id,'body':x.body} for x in rows]}
+ p=me(db,uid);m=match_for(db,mid,p);other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);rows=db.scalars(select(Message).where(Message.match_id==mid).order_by(Message.id).limit(200)).all();return {'messages':[{'id':x.id,'mine':x.sender_id==p.id,'body':x.body} for x in rows]}
 @app.post('/api/matches/{mid}/messages')
 def send(mid:int,d:MessageIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);m=match_for(db,mid,p);other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);body=d.body.strip()
@@ -195,12 +194,7 @@ def send(mid:int,d:MessageIn,uid:int=Depends(telegram_user),db:Session=Depends(g
  recent=db.scalar(select(Message).where(Message.sender_id==p.id).order_by(desc(Message.id)).limit(1))
  if recent and (datetime.utcnow()-recent.created_at).total_seconds()<1:raise HTTPException(429,'Подождите секунду')
  db.add(Message(match_id=mid,sender_id=p.id,body=body))
- if other and other.is_virtual:
-  pref=db.get(LanguagePreference,uid);language=pref.language if pref else 'ru'
-  previous=db.scalars(select(Message).where(Message.match_id==mid,Message.sender_id==other.id).order_by(Message.id)).all()
-  reply=virtual_reply(other,body,language,len(previous))
-  db.add(Message(match_id=mid,sender_id=other.id,body=reply))
- db.commit();return {'ok':True,'virtual_reply':bool(other and other.is_virtual)}
+ db.commit();return {'ok':True}
 
 @app.post('/api/profile/photos')
 async def upload_photo(file:UploadFile=File(...),uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
