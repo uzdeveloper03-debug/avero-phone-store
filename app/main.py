@@ -10,10 +10,10 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select,or_,and_,desc
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
-from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp
+from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp,InlineKeyboardMarkup,InlineKeyboardButton
 from .config import settings
 from .db import Base,engine,get_db
-from .models import Profile,Like,Pass,Match,Message,Report,Block
+from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference
 from .security import telegram_user
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
 @asynccontextmanager
@@ -35,8 +35,25 @@ async def lifespan(app):
   setup_task=asyncio.create_task(configure_bot())
   @dp.message(CommandStart())
   async def start(m:TMessage):
-   kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
-   await m.answer('Добро пожаловать в Tanishuv! 💜\nЗнакомства только для взрослых 18+. Подтвердите возраст в приложении.\n\n18+ tanishuv platformasi.',reply_markup=kb)
+   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='🇷🇺 Русский',callback_data='lang:ru')],[InlineKeyboardButton(text="🇺🇿 O‘zbekcha",callback_data='lang:uz')]])
+   await m.answer('Добро пожаловать в Tanishuv! 💜\\nВыберите язык / Tilni tanlang:',reply_markup=kb)
+  @dp.callback_query(lambda c: bool(c.data and c.data.startswith('lang:')))
+  async def choose_language(c:CallbackQuery):
+   language=c.data.split(':',1)[1]
+   if language not in ('ru','uz'):
+    await c.answer('Invalid language',show_alert=True);return
+   from .db import SessionLocal
+   db=SessionLocal()
+   try:
+    pref=db.get(LanguagePreference,c.from_user.id)
+    if not pref: pref=LanguagePreference(telegram_id=c.from_user.id,language=language);db.add(pref)
+    else: pref.language=language
+    db.commit()
+   finally: db.close()
+   ru=language=='ru'
+   kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜' if ru else 'Tanishuvni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
+   await c.message.answer(('Язык выбран: Русский. Нажмите кнопку ниже, чтобы открыть приложение.\\nТолько для пользователей 18+.' if ru else 'Til tanlandi: O‘zbekcha. Ilovani ochish uchun pastdagi tugmani bosing.\\nFaqat 18+.'),reply_markup=kb)
+   await c.answer()
   @dp.message(Command('help'))
   async def help_command(m:TMessage):
    await m.answer('Помощь: нажмите «Открыть Tanishuv 💜», чтобы создать анкету и начать знакомиться. Сервис доступен только 18+.\n\nYordam: anketa yaratish va tanishishni boshlash uchun «Открыть Tanishuv 💜» tugmasini bosing. Faqat 18+.')
@@ -73,7 +90,15 @@ def age(b):
 def view(p): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':p.photos.splitlines()[:5]}
 @app.get('/api/me')
 def get_me(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- p=db.scalar(select(Profile).where(Profile.telegram_id==uid));return {'profile':view(p) if p else None}
+ p=db.scalar(select(Profile).where(Profile.telegram_id==uid));pref=db.get(LanguagePreference,uid);return {'profile':view(p) if p else None,'language':pref.language if pref else 'ru'}
+@app.post('/api/language')
+def set_language(d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ language=d.get('language')
+ if language not in ('ru','uz'): raise HTTPException(400,'Invalid language')
+ pref=db.get(LanguagePreference,uid)
+ if not pref: pref=LanguagePreference(telegram_id=uid,language=language);db.add(pref)
+ else: pref.language=language
+ db.commit();return {'language':language}
 @app.post('/api/profile')
 def save(d:ProfileIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  age(d.birth_date)
