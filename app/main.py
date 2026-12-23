@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select,or_,and_,desc
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart
-from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo
+from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand
 from .config import settings
 from .db import Base,engine,get_db
 from .models import Profile,Like,Pass,Match,Message,Report,Block
@@ -21,10 +21,18 @@ async def lifespan(app):
  Base.metadata.create_all(engine); bot=None; task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher()
+  bot_info=await bot.get_me()
+  await bot.set_my_commands([BotCommand(command='start',description='Открыть приложение / Ilovani ochish'),BotCommand(command='help',description='Помощь / Yordam')])
+  await bot.set_my_description('Знакомства 18+ по всему Узбекистану. Создайте анкету, находите совпадения и общайтесь. / O‘zbekiston bo‘ylab 18+ tanishuvlar.')
+  await bot.set_my_short_description('Знакомства 18+ в Узбекистане | O‘zbekistonda 18+ tanishuv')
+  log.info('Telegram bot authenticated: @%s',bot_info.username)
   @dp.message(CommandStart())
   async def start(m:TMessage):
    kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
    await m.answer('Добро пожаловать в Tanishuv! 💜\nЗнакомства только для взрослых 18+. Подтвердите возраст в приложении.\n\n18+ tanishuv platformasi.',reply_markup=kb)
+  @dp.message(CommandStart(commands=['help']))
+  async def help_command(m:TMessage):
+   await m.answer('Помощь: нажмите «Открыть Tanishuv 💜», чтобы создать анкету и начать знакомиться. Сервис доступен только 18+.\n\nYordam: anketa yaratish va tanishishni boshlash uchun «Открыть Tanishuv 💜» tugmasini bosing. Faqat 18+.')
   task=asyncio.create_task(dp.start_polling(bot))
  else: log.warning('BOT_TOKEN empty: bot disabled')
  yield
