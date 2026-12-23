@@ -54,7 +54,7 @@ async def lifespan(app):
     db.commit()
    finally: db.close()
    ru=language=='ru'
-   kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜' if ru else 'Tanishuvni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
+   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть Tanishuv 💜' if ru else 'Tanishuvni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]])
    await c.message.answer(('Язык выбран: Русский. Нажмите кнопку ниже, чтобы открыть приложение.\nТолько для пользователей 18+.' if ru else 'Til tanlandi: O‘zbekcha. Ilovani ochish uchun pastdagi tugmani bosing.\nFaqat 18+.'),reply_markup=kb)
    await c.answer()
   @dp.message(Command('help'))
