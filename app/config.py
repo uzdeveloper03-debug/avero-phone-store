@@ -6,5 +6,6 @@ class Settings(BaseSettings):
     admin_telegram_ids:str=''
     secret_key:str='change-me'
     webhook_secret:str=''
+    welcome_upload_key:str=''
     model_config=SettingsConfigDict(env_file='.env',extra='ignore',case_sensitive=False)
 settings=Settings()
