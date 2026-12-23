@@ -70,7 +70,7 @@ async def lifespan(app):
    finally: db.close()
    ru=language=='ru'
    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть Tanishuv 💜' if ru else 'Tanishuvni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]])
-   await c.message.answer(('Язык выбран: Русский. Нажмите кнопку ниже, чтобы открыть приложение.\nТолько для пользователей 18+.' if ru else 'Til tanlandi: O‘zbekcha. Ilovani ochish uchun pastdagi tugmani bosing.\nFaqat 18+.'),reply_markup=kb)
+   await c.message.answer('\u2060',reply_markup=kb)
    await c.answer()
   @dp.message(Command('help'))
   async def help_command(m:TMessage):
