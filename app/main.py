@@ -22,6 +22,8 @@ async def lifespan(app):
  Base.metadata.create_all(engine)
  with engine.begin() as conn:
   conn.execute(text('ALTER TABLE profiles ALTER COLUMN telegram_id TYPE BIGINT'))
+  conn.execute(text('ALTER TABLE profile_photos ADD COLUMN IF NOT EXISTS is_primary BOOLEAN NOT NULL DEFAULT FALSE'))
+  conn.execute(text('UPDATE profile_photos SET is_primary=TRUE WHERE id IN (SELECT MIN(id) FROM profile_photos GROUP BY profile_id) AND profile_id NOT IN (SELECT profile_id FROM profile_photos WHERE is_primary=TRUE)'))
  bot=None; task=None; setup_task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher(); app.state.bot=bot; app.state.dp=dp
@@ -101,7 +103,7 @@ def age(b):
  if n<18: raise HTTPException(403,'Только 18+');
  if n>100: raise HTTPException(400,'Проверьте дату рождения')
  return n
-def view(p,db): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'birth_date':p.birth_date.isoformat(),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':['/api/photos/'+str(x.id) for x in db.scalars(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.id)).all()]}
+def view(p,db): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'birth_date':p.birth_date.isoformat(),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':['/api/photos/'+str(x.id) for x in db.scalars(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.is_primary.desc(),Photo.id)).all()]}
 @app.get('/api/me')
 def get_me(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=db.scalar(select(Profile).where(Profile.telegram_id==uid));pref=db.get(LanguagePreference,uid);return {'profile':view(p,db) if p else None,'language':pref.language if pref else 'ru'}
@@ -127,6 +129,13 @@ def discover(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  q=select(Profile).where(Profile.active.is_(True),Profile.id.not_in(excluded))
  if p.looking_for!='any':q=q.where(Profile.gender==p.looking_for)
  q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.id).limit(1));return {'profile':view(x,db) if x else None}
+@app.get('/api/profiles/{profile_id}')
+def public_profile(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ viewer=me(db,uid);p=db.get(Profile,profile_id)
+ if not p or not p.active: raise HTTPException(404,'Анкета недоступна')
+ if p.id!=viewer.id and db.scalar(select(Block).where(or_(and_(Block.blocker_id==viewer.id,Block.blocked_id==p.id),and_(Block.blocker_id==p.id,Block.blocked_id==viewer.id)))): raise HTTPException(404,'Анкета недоступна')
+ return {'profile':view(p,db)}
+
 @app.post('/api/like')
 def like(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);x=db.get(Profile,d.target_id)
@@ -178,8 +187,15 @@ async def upload_photo(file:UploadFile=File(...),uid:int=Depends(telegram_user),
  if not data.startswith(magic): raise HTTPException(400,'Файл не похож на изображение')
  count=len(db.scalars(select(Photo).where(Photo.profile_id==p.id)).all())
  if count>=5: raise HTTPException(400,'Можно загрузить не более 5 фото')
- photo=Photo(profile_id=p.id,mime_type=file.content_type,data=data);db.add(photo);db.commit();db.refresh(photo)
+ photo=Photo(profile_id=p.id,mime_type=file.content_type,data=data,is_primary=(count==0));db.add(photo);db.commit();db.refresh(photo)
  return {'id':photo.id,'url':'/api/photos/'+str(photo.id)}
+@app.post('/api/profile/photos/{photo_id}/main')
+def set_main_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);photo=db.get(Photo,photo_id)
+ if not photo or photo.profile_id!=p.id: raise HTTPException(404,'Фото не найдено')
+ db.query(Photo).filter(Photo.profile_id==p.id).update({Photo.is_primary:False},synchronize_session=False)
+ photo.is_primary=True;db.commit();return {'ok':True}
+
 @app.get('/api/photos/{photo_id}')
 def get_photo(photo_id:int,db:Session=Depends(get_db)):
  photo=db.get(Photo,photo_id)
@@ -189,7 +205,11 @@ def get_photo(photo_id:int,db:Session=Depends(get_db)):
 def delete_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);photo=db.get(Photo,photo_id)
  if not photo or photo.profile_id!=p.id: raise HTTPException(404,'Фото не найдено')
- db.delete(photo);db.commit();return {'ok':True}
+ was_main=photo.is_primary;db.delete(photo);db.flush()
+ if was_main:
+  next_photo=db.scalar(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.id).limit(1))
+  if next_photo: next_photo.is_primary=True
+ db.commit();return {'ok':True}
 @app.post('/api/matches/{mid}/signals')
 def send_signal(mid:int,d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);m=match_for(db,mid,p);kind=d.get('kind');payload=d.get('payload',{})
