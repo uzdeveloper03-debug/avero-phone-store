@@ -13,7 +13,7 @@ from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
 from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp,InlineKeyboardMarkup,InlineKeyboardButton,Update
 from .config import settings
-from .db import Base,engine,get_db,SessionLocal
+from .db import Base,engine,get_db
 from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference,Photo,PendingPhoto,CallSignal
 from .security import telegram_user
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
