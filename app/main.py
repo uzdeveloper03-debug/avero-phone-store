@@ -36,6 +36,7 @@ async def lifespan(app):
   conn.execute(text('''DELETE FROM blocks WHERE blocker_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE) OR blocked_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
   conn.execute(text('''DELETE FROM profile_photos WHERE profile_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
   conn.execute(text('DELETE FROM profiles WHERE is_virtual=TRUE'))
+  conn.execute(text('CREATE TABLE IF NOT EXISTS app_settings (key VARCHAR(80) PRIMARY KEY, value TEXT NOT NULL)'))
  bot=None; task=None; setup_task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher(); app.state.bot=bot; app.state.dp=dp
@@ -72,6 +73,24 @@ async def lifespan(app):
    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть Tanishuv 💜' if ru else 'Tanishuvni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]])
    await c.message.answer('\u2060',reply_markup=kb)
    await c.answer()
+  welcome_upload_waiting=set()
+  @dp.message(Command('setwelcomephoto'))
+  async def set_welcome_photo(m:TMessage):
+   parts=(m.text or '').split(maxsplit=1)
+   supplied=parts[1].strip() if len(parts)>1 else ''
+   if not settings.welcome_upload_key or not hmac.compare_digest(supplied,settings.welcome_upload_key):
+    await m.answer('Неверный ключ загрузки.')
+    return
+   welcome_upload_waiting.add(m.from_user.id)
+   await m.answer('Отправьте следующим сообщением фото для приветствия LOVEE. Отправьте именно как фото.')
+  @dp.message(lambda m: bool(m.photo) and m.from_user and m.from_user.id in welcome_upload_waiting)
+  async def receive_welcome_photo(m:TMessage):
+   file_id=m.photo[-1].file_id
+   from .db import engine
+   with engine.begin() as conn:
+    conn.execute(text("INSERT INTO app_settings (key,value) VALUES ('welcome_photo_file_id',:v) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value"),{'v':file_id})
+   welcome_upload_waiting.discard(m.from_user.id)
+   await m.answer('Фото получено и сохранено. Можно подключать его к приветствию LOVEE.')
   @dp.message(Command('help'))
   async def help_command(m:TMessage):
    await m.answer('Помощь: нажмите «Открыть Tanishuv 💜», чтобы создать анкету и начать знакомиться. Сервис доступен только 18+.\n\nYordam: anketa yaratish va tanishishni boshlash uchun «Открыть Tanishuv 💜» tugmasini bosing. Faqat 18+.')
