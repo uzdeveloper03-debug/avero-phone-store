@@ -18,7 +18,7 @@ from .security import telegram_user
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
 @asynccontextmanager
 async def lifespan(app):
- Base.metadata.create_all(engine); bot=None; task=None
+ Base.metadata.create_all(engine); bot=None; task=None; setup_task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher()
   async def configure_bot():
@@ -32,7 +32,7 @@ async def lifespan(app):
     log.info('Telegram bot authenticated: @%s',bot_info.username)
    except Exception:
     log.exception('Telegram bot setup failed; web app remains available')
-  asyncio.create_task(configure_bot())
+  setup_task=asyncio.create_task(configure_bot())
   @dp.message(CommandStart())
   async def start(m:TMessage):
    kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
@@ -44,8 +44,11 @@ async def lifespan(app):
  else: log.warning('BOT_TOKEN empty: bot disabled')
  yield
  if bot:
-  await dp.stop_polling()
-  if task: task.cancel()
+  if setup_task: setup_task.cancel()
+  if task:
+   task.cancel()
+   try: await task
+   except asyncio.CancelledError: pass
   await bot.session.close()
 app=FastAPI(title='Tanishuv',lifespan=lifespan)
 static=Path(__file__).resolve().parent.parent/'web';app.mount('/assets',StaticFiles(directory=static),name='assets')
