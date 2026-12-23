@@ -73,7 +73,7 @@ async def lifespan(app):
 app=FastAPI(title='Tanishuv',lifespan=lifespan)
 static=Path(__file__).resolve().parent.parent/'web';app.mount('/assets',StaticFiles(directory=static),name='assets')
 @app.get('/')
-def home(): return FileResponse(static/'index.html')
+def home(): return FileResponse(static/'index.html',headers={'Cache-Control':'no-store, no-cache, must-revalidate, max-age=0','Pragma':'no-cache'})
 @app.get('/health')
 def health(): return {'status':'ok','service':'tanishuv-app','bot_configured':bool(settings.bot_token)}
 class ProfileIn(BaseModel):
