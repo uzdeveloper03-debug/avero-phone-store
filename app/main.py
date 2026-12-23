@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
 from sqlalchemy.orm import Session
-from sqlalchemy import select,or_,and_,desc
+from sqlalchemy import select,or_,and_,desc,text
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
 from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp,InlineKeyboardMarkup,InlineKeyboardButton
@@ -18,7 +18,10 @@ from .security import telegram_user
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
 @asynccontextmanager
 async def lifespan(app):
- Base.metadata.create_all(engine); bot=None; task=None; setup_task=None
+ Base.metadata.create_all(engine)
+ with engine.begin() as conn:
+  conn.execute(text('ALTER TABLE profiles ALTER COLUMN telegram_id TYPE BIGINT'))
+ bot=None; task=None; setup_task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher()
   async def configure_bot():
