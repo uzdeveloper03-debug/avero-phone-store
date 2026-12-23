@@ -2,8 +2,8 @@ import asyncio,logging
 from contextlib import asynccontextmanager
 from datetime import date,datetime
 from pathlib import Path
-import re,json
-from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Response
+import re,json,hmac
+from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Response,Request,Header
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select,or_,and_,desc,text
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
-from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp,InlineKeyboardMarkup,InlineKeyboardButton
+from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp,InlineKeyboardMarkup,InlineKeyboardButton,Update
 from .config import settings
 from .db import Base,engine,get_db
 from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference,Photo,CallSignal
@@ -24,10 +24,11 @@ async def lifespan(app):
   conn.execute(text('ALTER TABLE profiles ALTER COLUMN telegram_id TYPE BIGINT'))
  bot=None; task=None; setup_task=None
  if settings.bot_token:
-  bot=Bot(settings.bot_token); dp=Dispatcher()
+  bot=Bot(settings.bot_token); dp=Dispatcher(); app.state.bot=bot; app.state.dp=dp
   async def configure_bot():
    try:
     bot_info=await asyncio.wait_for(bot.get_me(),timeout=15)
+    await asyncio.wait_for(bot.set_webhook(url=settings.webapp_url.rstrip('/')+'/telegram/webhook',secret_token=settings.webhook_secret,drop_pending_updates=False),timeout=20)
     await asyncio.wait_for(bot.set_my_commands([BotCommand(command='start',description='Открыть приложение / Ilovani ochish'),BotCommand(command='help',description='Помощь / Yordam')]),timeout=15)
     await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text='Открыть Tanishuv',web_app=WebAppInfo(url=settings.webapp_url))),timeout=15)
     await asyncio.wait_for(bot.set_my_description('Знакомства 18+ по всему Узбекистану. Создайте анкету, находите совпадения и общайтесь. / O‘zbekiston bo‘ylab 18+ tanishuvlar.'),timeout=15)
@@ -60,7 +61,7 @@ async def lifespan(app):
   @dp.message(Command('help'))
   async def help_command(m:TMessage):
    await m.answer('Помощь: нажмите «Открыть Tanishuv 💜», чтобы создать анкету и начать знакомиться. Сервис доступен только 18+.\n\nYordam: anketa yaratish va tanishishni boshlash uchun «Открыть Tanishuv 💜» tugmasini bosing. Faqat 18+.')
-  task=asyncio.create_task(dp.start_polling(bot))
+  task=None
  else: log.warning('BOT_TOKEN empty: bot disabled')
  yield
  if bot:
@@ -71,6 +72,14 @@ async def lifespan(app):
    except asyncio.CancelledError: pass
   await bot.session.close()
 app=FastAPI(title='Tanishuv',lifespan=lifespan)
+@app.post('/telegram/webhook')
+async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str=Header(default='')):
+ bot=request.app.state.bot; dp=request.app.state.dp
+ if not bot or not settings.webhook_secret: raise HTTPException(503,'Bot webhook is not configured')
+ if not hmac.compare_digest(x_telegram_bot_api_secret_token,settings.webhook_secret): raise HTTPException(403,'Invalid webhook secret')
+ update=Update.model_validate(await request.json(),context={'bot':bot})
+ await dp.feed_update(bot,update)
+ return {'ok':True}
 static=Path(__file__).resolve().parent.parent/'web';app.mount('/assets',StaticFiles(directory=static),name='assets')
 @app.get('/')
 def home(): return FileResponse(static/'index.html',headers={'Cache-Control':'no-store, no-cache, must-revalidate, max-age=0','Pragma':'no-cache'})
