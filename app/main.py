@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select,or_,and_,desc
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
-from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand
+from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp
 from .config import settings
 from .db import Base,engine,get_db
 from .models import Profile,Like,Pass,Match,Message,Report,Block
@@ -24,7 +24,9 @@ async def lifespan(app):
   async def configure_bot():
    try:
     bot_info=await asyncio.wait_for(bot.get_me(),timeout=15)
+    await asyncio.wait_for(bot.set_my_name('Знакомства Узбекистан | Tanishuv'),timeout=15)
     await asyncio.wait_for(bot.set_my_commands([BotCommand(command='start',description='Открыть приложение / Ilovani ochish'),BotCommand(command='help',description='Помощь / Yordam')]),timeout=15)
+    await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text='Открыть Tanishuv',web_app=WebAppInfo(url=settings.webapp_url))),timeout=15)
     await asyncio.wait_for(bot.set_my_description('Знакомства 18+ по всему Узбекистану. Создайте анкету, находите совпадения и общайтесь. / O‘zbekiston bo‘ylab 18+ tanishuvlar.'),timeout=15)
     await asyncio.wait_for(bot.set_my_short_description('Знакомства 18+ в Узбекистане | O‘zbekistonda 18+ tanishuv'),timeout=15)
     log.info('Telegram bot authenticated: @%s',bot_info.username)
