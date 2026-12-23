@@ -163,7 +163,7 @@ async def upload_photo(file:UploadFile=File(...),uid:int=Depends(telegram_user),
  if len(data)>8*1024*1024: raise HTTPException(413,'Максимальный размер фото — 8 МБ')
  magic,_=allowed[file.content_type]
  if not data.startswith(magic): raise HTTPException(400,'Файл не похож на изображение')
- count=db.scalar(select(Photo).where(Photo.profile_id==p.id).count()) if False else len(db.scalars(select(Photo).where(Photo.profile_id==p.id)).all())
+ count=len(db.scalars(select(Photo).where(Photo.profile_id==p.id)).all())
  if count>=5: raise HTTPException(400,'Можно загрузить не более 5 фото')
  photo=Photo(profile_id=p.id,mime_type=file.content_type,data=data);db.add(photo);db.commit();db.refresh(photo)
  return {'id':photo.id,'url':'/api/photos/'+str(photo.id)}
@@ -194,6 +194,7 @@ def get_signals(mid:int,after:int=0,uid:int=Depends(telegram_user),db:Session=De
 def report(d:ReportIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid)
  if d.target_id==p.id or not db.get(Profile,d.target_id):raise HTTPException(404,'Анкета не найдена')
+ if has_link(d.reason): raise HTTPException(400,'Ссылки запрещены')
  db.add(Report(reporter_id=p.id,target_id=d.target_id,reason=d.reason.strip()));db.commit();return {'ok':True}
 @app.post('/api/block')
 def block(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
@@ -207,6 +208,9 @@ def pause(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
 def delete(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid)
  match_ids=[x[0] for x in db.query(Match.id).filter(or_(Match.user1_id==p.id,Match.user2_id==p.id)).all()]
- if match_ids: db.query(Message).filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
+ if match_ids:
+  db.query(Message).filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
+  db.query(CallSignal).filter(CallSignal.match_id.in_(match_ids)).delete(synchronize_session=False)
+ db.query(Photo).filter(Photo.profile_id==p.id).delete(synchronize_session=False)
  for model,cond in [(Message,Message.sender_id==p.id),(Report,or_(Report.reporter_id==p.id,Report.target_id==p.id)),(Like,or_(Like.from_id==p.id,Like.to_id==p.id)),(Pass,or_(Pass.from_id==p.id,Pass.to_id==p.id)),(Match,or_(Match.user1_id==p.id,Match.user2_id==p.id)),(Block,or_(Block.blocker_id==p.id,Block.blocked_id==p.id))]:db.query(model).filter(cond).delete(synchronize_session=False)
  db.delete(p);db.commit();return {'ok':True}
