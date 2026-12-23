@@ -21,11 +21,16 @@ async def lifespan(app):
  Base.metadata.create_all(engine); bot=None; task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher()
-  bot_info=await bot.get_me()
-  await bot.set_my_commands([BotCommand(command='start',description='Открыть приложение / Ilovani ochish'),BotCommand(command='help',description='Помощь / Yordam')])
-  await bot.set_my_description('Знакомства 18+ по всему Узбекистану. Создайте анкету, находите совпадения и общайтесь. / O‘zbekiston bo‘ylab 18+ tanishuvlar.')
-  await bot.set_my_short_description('Знакомства 18+ в Узбекистане | O‘zbekistonda 18+ tanishuv')
-  log.info('Telegram bot authenticated: @%s',bot_info.username)
+  async def configure_bot():
+   try:
+    bot_info=await asyncio.wait_for(bot.get_me(),timeout=15)
+    await asyncio.wait_for(bot.set_my_commands([BotCommand(command='start',description='Открыть приложение / Ilovani ochish'),BotCommand(command='help',description='Помощь / Yordam')]),timeout=15)
+    await asyncio.wait_for(bot.set_my_description('Знакомства 18+ по всему Узбекистану. Создайте анкету, находите совпадения и общайтесь. / O‘zbekiston bo‘ylab 18+ tanishuvlar.'),timeout=15)
+    await asyncio.wait_for(bot.set_my_short_description('Знакомства 18+ в Узбекистане | O‘zbekistonda 18+ tanishuv'),timeout=15)
+    log.info('Telegram bot authenticated: @%s',bot_info.username)
+   except Exception:
+    log.exception('Telegram bot setup failed; web app remains available')
+  asyncio.create_task(configure_bot())
   @dp.message(CommandStart())
   async def start(m:TMessage):
    kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
