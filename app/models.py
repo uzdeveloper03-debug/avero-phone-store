@@ -1,11 +1,11 @@
 from datetime import datetime
-from sqlalchemy import String,Integer,Date,DateTime,Text,Boolean,ForeignKey,UniqueConstraint
+from sqlalchemy import String,Integer,BigInteger,Date,DateTime,Text,Boolean,ForeignKey,UniqueConstraint
 from sqlalchemy.orm import Mapped,mapped_column
 from .db import Base
 class Profile(Base):
  __tablename__='profiles'
  id:Mapped[int]=mapped_column(Integer,primary_key=True)
- telegram_id:Mapped[int]=mapped_column(Integer,unique=True,index=True)
+ telegram_id:Mapped[int]=mapped_column(BigInteger,unique=True,index=True)
  name:Mapped[str]=mapped_column(String(40)); birth_date:Mapped[object]=mapped_column(Date)
  gender:Mapped[str]=mapped_column(String(16)); looking_for:Mapped[str]=mapped_column(String(16)); city:Mapped[str]=mapped_column(String(60))
  bio:Mapped[str]=mapped_column(String(500),default=''); interests:Mapped[str]=mapped_column(String(500),default=''); photos:Mapped[str]=mapped_column(Text,default='')
@@ -33,3 +33,8 @@ class Pass(Base):
  __tablename__='passes'
  id:Mapped[int]=mapped_column(Integer,primary_key=True); from_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True); to_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True)
  __table_args__=(UniqueConstraint('from_id','to_id'),)
+
+class LanguagePreference(Base):
+ __tablename__='language_preferences'
+ telegram_id:Mapped[int]=mapped_column(BigInteger,primary_key=True)
+ language:Mapped[str]=mapped_column(String(2),default='ru')
