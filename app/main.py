@@ -93,7 +93,7 @@ def age(b):
  if n<18: raise HTTPException(403,'Только 18+');
  if n>100: raise HTTPException(400,'Проверьте дату рождения')
  return n
-def view(p,db): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':['/api/photos/'+str(x.id) for x in db.scalars(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.id)).all()]}
+def view(p,db): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'birth_date':p.birth_date.isoformat(),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':['/api/photos/'+str(x.id) for x in db.scalars(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.id)).all()]}
 @app.get('/api/me')
 def get_me(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=db.scalar(select(Profile).where(Profile.telegram_id==uid));pref=db.get(LanguagePreference,uid);return {'profile':view(p,db) if p else None,'language':pref.language if pref else 'ru'}
@@ -186,6 +186,7 @@ def delete_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(
 def send_signal(mid:int,d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);m=match_for(db,mid,p);kind=d.get('kind');payload=d.get('payload',{})
  if kind not in ('offer','answer','ice','hangup'): raise HTTPException(400,'Неверный тип сигнала')
+ if kind=='offer': db.query(CallSignal).filter(CallSignal.match_id==mid).delete(synchronize_session=False)
  raw=json.dumps(payload,separators=(',',':'))
  if len(raw)>30000: raise HTTPException(413,'Слишком большой сигнал')
  recipient=m.user2_id if p.id==m.user1_id else m.user1_id
