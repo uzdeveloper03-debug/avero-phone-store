@@ -1,8 +1,8 @@
 import asyncio,logging
 from contextlib import asynccontextmanager
 from datetime import date,datetime
-from pathlib import Path
-from fastapi import FastAPI,Depends,HTTPException
+from pathlib import Path\nimport re,json
+from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
@@ -13,7 +13,7 @@ from aiogram.filters import CommandStart,Command
 from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonWebApp,InlineKeyboardMarkup,InlineKeyboardButton
 from .config import settings
 from .db import Base,engine,get_db
-from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference
+from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference,Photo,CallSignal
 from .security import telegram_user
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
 @asynccontextmanager
@@ -85,15 +85,15 @@ def me(db,uid):
  p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
  if not p: raise HTTPException(404,'Сначала создайте анкету')
  return p
-def age(b):
+def has_link(value): return bool(re.search(r'(?i)(https?://|www\\.|t\\.me/|telegram\\.me/|\\b[a-z0-9-]+\\.(?:com|net|org|uz|ru|io|me|co|info|biz|xyz|app|dev)\\b)',value or ''))\ndef age(b):
  n=date.today().year-b.year-((date.today().month,date.today().day)<(b.month,b.day))
  if n<18: raise HTTPException(403,'Только 18+');
  if n>100: raise HTTPException(400,'Проверьте дату рождения')
  return n
-def view(p): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':p.photos.splitlines()[:5]}
+def view(p,db): return {'id':p.id,'name':p.name,'age':age(p.birth_date),'gender':p.gender,'city':p.city,'bio':p.bio,'interests':p.interests.split(',') if p.interests else [],'photos':['/api/photos/'+str(x.id) for x in db.scalars(select(Photo).where(Photo.profile_id==p.id).order_by(Photo.id)).all()]}
 @app.get('/api/me')
 def get_me(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- p=db.scalar(select(Profile).where(Profile.telegram_id==uid));pref=db.get(LanguagePreference,uid);return {'profile':view(p) if p else None,'language':pref.language if pref else 'ru'}
+ p=db.scalar(select(Profile).where(Profile.telegram_id==uid));pref=db.get(LanguagePreference,uid);return {'profile':view(p,db) if p else None,'language':pref.language if pref else 'ru'}
 @app.post('/api/language')
 def set_language(d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  language=d.get('language')
@@ -108,13 +108,13 @@ def save(d:ProfileIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  if d.gender not in ('male','female') or d.looking_for not in ('male','female','any'): raise HTTPException(400,'Неверные настройки пола')
  p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
  if not p: p=Profile(telegram_id=uid,name=d.name,birth_date=d.birth_date,gender=d.gender,looking_for=d.looking_for,city=d.city);db.add(p)
- p.name=d.name.strip();p.birth_date=d.birth_date;p.gender=d.gender;p.looking_for=d.looking_for;p.city=d.city.strip();p.bio=d.bio.strip();p.interests=','.join(x.strip()[:30] for x in d.interests if x.strip())[:500];p.photos='\n'.join(x for x in d.photos if x.startswith('https://'))[:2500];p.active=True;db.commit();return {'ok':True,'profile':view(p)}
+ p.name=d.name.strip();p.birth_date=d.birth_date;p.gender=d.gender;p.looking_for=d.looking_for;p.city=d.city.strip();p.bio=d.bio.strip();p.interests=','.join(x.strip()[:30] for x in d.interests if x.strip())[:500];p.photos='\n'.join(x for x in d.photos if x.startswith('https://'))[:2500];p.active=True;db.commit();return {'ok':True,'profile':view(p,db)}
 @app.get('/api/discover')
 def discover(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);excluded={p.id}|{x[0] for x in db.query(Like.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Pass.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Block.blocked_id).filter_by(blocker_id=p.id).all()}|{x[0] for x in db.query(Block.blocker_id).filter_by(blocked_id=p.id).all()}
  q=select(Profile).where(Profile.active.is_(True),Profile.id.not_in(excluded))
  if p.looking_for!='any':q=q.where(Profile.gender==p.looking_for)
- q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.id).limit(1));return {'profile':view(x) if x else None}
+ q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.id).limit(1));return {'profile':view(x,db) if x else None}
 @app.post('/api/like')
 def like(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);x=db.get(Profile,d.target_id)
@@ -141,7 +141,7 @@ def matches(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);rows=db.scalars(select(Match).where(or_(Match.user1_id==p.id,Match.user2_id==p.id)).order_by(desc(Match.created_at))).all();out=[]
  for m in rows:
   x=db.get(Profile,m.user2_id if m.user1_id==p.id else m.user1_id)
-  if x:out.append({'id':m.id,'profile':view(x)})
+  if x:out.append({'id':m.id,'profile':view(x,db)})
  return {'matches':out}
 @app.get('/api/matches/{mid}/messages')
 def get_messages(mid:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
@@ -149,11 +149,48 @@ def get_messages(mid:int,uid:int=Depends(telegram_user),db:Session=Depends(get_d
 @app.post('/api/matches/{mid}/messages')
 def send(mid:int,d:MessageIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);match_for(db,mid,p);body=d.body.strip()
- if not body:raise HTTPException(400,'Пустое сообщение')
+ if not body:raise HTTPException(400,'Пустое сообщение')\n if has_link(body): raise HTTPException(400,'Отправка ссылок запрещена')
  recent=db.scalar(select(Message).where(Message.sender_id==p.id).order_by(desc(Message.id)).limit(1))
  if recent and (datetime.utcnow()-recent.created_at).total_seconds()<1:raise HTTPException(429,'Подождите секунду')
  db.add(Message(match_id=mid,sender_id=p.id,body=body));db.commit();return {'ok':True}
-@app.post('/api/report')
+
+@app.post('/api/profile/photos')
+async def upload_photo(file:UploadFile=File(...),uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid)
+ allowed={'image/jpeg':(b'\\xff\\xd8\\xff','jpg'),'image/png':(b'\\x89PNG\\r\\n\\x1a\\n','png'),'image/webp':(b'RIFF','webp')}
+ if file.content_type not in allowed: raise HTTPException(400,'Поддерживаются JPG, PNG и WEBP')
+ data=await file.read(8*1024*1024+1)
+ if len(data)>8*1024*1024: raise HTTPException(413,'Максимальный размер фото — 8 МБ')
+ magic,_=allowed[file.content_type]
+ if not data.startswith(magic): raise HTTPException(400,'Файл не похож на изображение')
+ count=db.scalar(select(Photo).where(Photo.profile_id==p.id).count()) if False else len(db.scalars(select(Photo).where(Photo.profile_id==p.id)).all())
+ if count>=5: raise HTTPException(400,'Можно загрузить не более 5 фото')
+ photo=Photo(profile_id=p.id,mime_type=file.content_type,data=data);db.add(photo);db.commit();db.refresh(photo)
+ return {'id':photo.id,'url':'/api/photos/'+str(photo.id)}
+@app.get('/api/photos/{photo_id}')
+def get_photo(photo_id:int,db:Session=Depends(get_db)):
+ photo=db.get(Photo,photo_id)
+ if not photo: raise HTTPException(404,'Фото не найдено')
+ return Response(content=photo.data,media_type=photo.mime_type,headers={'Cache-Control':'public, max-age=86400'})
+@app.delete('/api/profile/photos/{photo_id}')
+def delete_photo(photo_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);photo=db.get(Photo,photo_id)
+ if not photo or photo.profile_id!=p.id: raise HTTPException(404,'Фото не найдено')
+ db.delete(photo);db.commit();return {'ok':True}
+@app.post('/api/matches/{mid}/signals')
+def send_signal(mid:int,d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);m=match_for(db,mid,p);kind=d.get('kind');payload=d.get('payload',{})
+ if kind not in ('offer','answer','ice','hangup'): raise HTTPException(400,'Неверный тип сигнала')
+ raw=json.dumps(payload,separators=(',',':'))
+ if len(raw)>30000: raise HTTPException(413,'Слишком большой сигнал')
+ recipient=m.user2_id if p.id==m.user1_id else m.user1_id
+ db.add(CallSignal(match_id=mid,sender_id=p.id,recipient_id=recipient,kind=kind,payload=raw));db.commit();return {'ok':True}
+@app.get('/api/matches/{mid}/signals')
+def get_signals(mid:int,after:int=0,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ p=me(db,uid);match_for(db,mid,p)
+ rows=db.scalars(select(CallSignal).where(CallSignal.match_id==mid,CallSignal.recipient_id==p.id,CallSignal.id>after).order_by(CallSignal.id).limit(100)).all()
+ return {'signals':[{'id':x.id,'kind':x.kind,'payload':json.loads(x.payload)} for x in rows]}
+\n@app.post('/api/report')
 def report(d:ReportIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid)
  if d.target_id==p.id or not db.get(Profile,d.target_id):raise HTTPException(404,'Анкета не найдена')
