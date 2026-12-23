@@ -10,6 +10,9 @@ class Profile(Base):
  gender:Mapped[str]=mapped_column(String(16)); looking_for:Mapped[str]=mapped_column(String(16)); city:Mapped[str]=mapped_column(String(60))
  bio:Mapped[str]=mapped_column(String(500),default=''); interests:Mapped[str]=mapped_column(String(500),default=''); photos:Mapped[str]=mapped_column(Text,default='')
  active:Mapped[bool]=mapped_column(Boolean,default=True); created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
+ is_virtual:Mapped[bool]=mapped_column(Boolean,default=False)
+ persona_style:Mapped[str]=mapped_column(String(24),default='')
+ virtual_photo_url:Mapped[str]=mapped_column(String(300),default='')
 class Like(Base):
  __tablename__='likes'
  id:Mapped[int]=mapped_column(Integer,primary_key=True); from_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True); to_id:Mapped[int]=mapped_column(ForeignKey('profiles.id'),index=True)
