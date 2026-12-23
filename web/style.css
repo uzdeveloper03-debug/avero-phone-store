@@ -49,3 +49,8 @@ nav button:active{transform:scale(.96)}
 nav button.active{border:1px solid #c17b96;background:linear-gradient(135deg,#a64e70,#6c304c 58%,#492238);color:#fff0f4;box-shadow:0 5px 18px #d45d8c40,inset 0 1px #ffffff38,inset 0 -8px 18px #3d142c55;text-shadow:0 1px 8px #ffffff25}
 nav button.active:after{content:"";position:absolute;bottom:4px;left:36%;right:36%;height:2px;border-radius:3px;background:#ffe0e9;box-shadow:0 0 9px #ffd2e0}
 @media(max-width:380px){nav{gap:6px;padding:7px}nav button{font-size:10px;padding:9px 4px;min-height:44px}}
+
+/* Header language switch styled like the premium action buttons */
+header .ghost{display:inline-flex;align-items:center;justify-content:center;min-height:43px;padding:10px 16px;border:1px solid #795064;border-radius:15px;background:linear-gradient(145deg,#3a2231,#21131d);color:#f4c7d5;font-size:11px;font-weight:700;letter-spacing:.12em;box-shadow:0 5px 18px #d45d8c20,inset 0 1px #ffffff16;transition:background .2s,border-color .2s,box-shadow .2s,transform .2s}
+header .ghost:active{transform:scale(.96);background:linear-gradient(135deg,#a64e70,#6c304c);border-color:#c17b96;color:#fff0f4;box-shadow:0 5px 18px #d45d8c40,inset 0 1px #ffffff38}
+header b{display:flex;align-items:center;letter-spacing:.25em}
