@@ -13,7 +13,7 @@ from aiogram.filters import CommandStart
 from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo
 from .config import settings
 from .db import Base,engine,get_db
-from .models import Profile,Like,Match,Message,Report,Block
+from .models import Profile,Like,Pass,Match,Message,Report,Block
 from .security import telegram_user
 logging.basicConfig(level=logging.INFO);log=logging.getLogger('tanishuv')
 @asynccontextmanager
@@ -65,7 +65,7 @@ def save(d:ProfileIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p.name=d.name.strip();p.birth_date=d.birth_date;p.gender=d.gender;p.looking_for=d.looking_for;p.city=d.city.strip();p.bio=d.bio.strip();p.interests=','.join(x.strip()[:30] for x in d.interests if x.strip())[:500];p.photos='\n'.join(x for x in d.photos if x.startswith('https://'))[:2500];p.active=True;db.commit();return {'ok':True,'profile':view(p)}
 @app.get('/api/discover')
 def discover(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- p=me(db,uid);excluded={p.id}|{x[0] for x in db.query(Like.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Block.blocked_id).filter_by(blocker_id=p.id).all()}|{x[0] for x in db.query(Block.blocker_id).filter_by(blocked_id=p.id).all()}
+ p=me(db,uid);excluded={p.id}|{x[0] for x in db.query(Like.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Pass.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Block.blocked_id).filter_by(blocker_id=p.id).all()}|{x[0] for x in db.query(Block.blocker_id).filter_by(blocked_id=p.id).all()}
  q=select(Profile).where(Profile.active.is_(True),Profile.id.not_in(excluded))
  if p.looking_for!='any':q=q.where(Profile.gender==p.looking_for)
  q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.id).limit(1));return {'profile':view(x) if x else None}
@@ -82,7 +82,7 @@ def like(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
 @app.post('/api/pass')
 def skip(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid)
- if not db.scalar(select(Like).where(Like.from_id==p.id,Like.to_id==d.target_id)):db.add(Like(from_id=p.id,to_id=d.target_id));db.commit()
+ if not db.scalar(select(Pass).where(Pass.from_id==p.id,Pass.to_id==d.target_id)) and not db.scalar(select(Like).where(Like.from_id==p.id,Like.to_id==d.target_id)):db.add(Pass(from_id=p.id,to_id=d.target_id));db.commit()
  return {'ok':True}
 def match_for(db,mid,p):
  m=db.get(Match,mid)
@@ -123,5 +123,7 @@ def pause(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
 @app.delete('/api/profile')
 def delete(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid)
- for model,cond in [(Message,Message.sender_id==p.id),(Report,or_(Report.reporter_id==p.id,Report.target_id==p.id)),(Like,or_(Like.from_id==p.id,Like.to_id==p.id)),(Match,or_(Match.user1_id==p.id,Match.user2_id==p.id)),(Block,or_(Block.blocker_id==p.id,Block.blocked_id==p.id))]:db.query(model).filter(cond).delete(synchronize_session=False)
+ match_ids=[x[0] for x in db.query(Match.id).filter(or_(Match.user1_id==p.id,Match.user2_id==p.id)).all()]
+ if match_ids: db.query(Message).filter(Message.match_id.in_(match_ids)).delete(synchronize_session=False)
+ for model,cond in [(Message,Message.sender_id==p.id),(Report,or_(Report.reporter_id==p.id,Report.target_id==p.id)),(Like,or_(Like.from_id==p.id,Like.to_id==p.id)),(Pass,or_(Pass.from_id==p.id,Pass.to_id==p.id)),(Match,or_(Match.user1_id==p.id,Match.user2_id==p.id)),(Block,or_(Block.blocker_id==p.id,Block.blocked_id==p.id))]:db.query(model).filter(cond).delete(synchronize_session=False)
  db.delete(p);db.commit();return {'ok':True}
