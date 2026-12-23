@@ -9,7 +9,7 @@ from pydantic import BaseModel,Field
 from sqlalchemy.orm import Session
 from sqlalchemy import select,or_,and_,desc
 from aiogram import Bot,Dispatcher
-from aiogram.filters import CommandStart
+from aiogram.filters import CommandStart,Command
 from aiogram.types import Message as TMessage,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand
 from .config import settings
 from .db import Base,engine,get_db
@@ -30,7 +30,7 @@ async def lifespan(app):
   async def start(m:TMessage):
    kb=ReplyKeyboardMarkup(keyboard=[[KeyboardButton(text='Открыть Tanishuv 💜',web_app=WebAppInfo(url=settings.webapp_url))]],resize_keyboard=True)
    await m.answer('Добро пожаловать в Tanishuv! 💜\nЗнакомства только для взрослых 18+. Подтвердите возраст в приложении.\n\n18+ tanishuv platformasi.',reply_markup=kb)
-  @dp.message(CommandStart(commands=['help']))
+  @dp.message(Command('help'))
   async def help_command(m:TMessage):
    await m.answer('Помощь: нажмите «Открыть Tanishuv 💜», чтобы создать анкету и начать знакомиться. Сервис доступен только 18+.\n\nYordam: anketa yaratish va tanishishni boshlash uchun «Открыть Tanishuv 💜» tugmasini bosing. Faqat 18+.')
   task=asyncio.create_task(dp.start_polling(bot))
