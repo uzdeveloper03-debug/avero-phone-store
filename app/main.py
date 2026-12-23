@@ -162,7 +162,7 @@ def send(mid:int,d:MessageIn,uid:int=Depends(telegram_user),db:Session=Depends(g
 @app.post('/api/profile/photos')
 async def upload_photo(file:UploadFile=File(...),uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid)
- allowed={'image/jpeg':(b'\\xff\\xd8\\xff','jpg'),'image/png':(b'\\x89PNG\\r\\n\\x1a\\n','png'),'image/webp':(b'RIFF','webp')}
+ allowed={'image/jpeg':(b'\xff\xd8\xff','jpg'),'image/png':(b'\x89PNG\r\n\x1a\n','png'),'image/webp':(b'RIFF','webp')}
  if file.content_type not in allowed: raise HTTPException(400,'Поддерживаются JPG, PNG и WEBP')
  data=await file.read(8*1024*1024+1)
  if len(data)>8*1024*1024: raise HTTPException(413,'Максимальный размер фото — 8 МБ')
