@@ -10,6 +10,7 @@ class Profile(Base):
  gender:Mapped[str]=mapped_column(String(16)); looking_for:Mapped[str]=mapped_column(String(16)); city:Mapped[str]=mapped_column(String(60))
  bio:Mapped[str]=mapped_column(String(500),default=''); interests:Mapped[str]=mapped_column(String(500),default=''); photos:Mapped[str]=mapped_column(Text,default='')
  active:Mapped[bool]=mapped_column(Boolean,default=True); created_at:Mapped[datetime]=mapped_column(DateTime,default=datetime.utcnow)
+ is_blocked:Mapped[bool]=mapped_column(Boolean,default=False); warning_count:Mapped[int]=mapped_column(Integer,default=0)
  is_virtual:Mapped[bool]=mapped_column(Boolean,default=False)
  persona_style:Mapped[str]=mapped_column(String(24),default='')
  virtual_photo_url:Mapped[str]=mapped_column(String(300),default='')
