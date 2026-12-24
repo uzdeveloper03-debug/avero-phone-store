@@ -74,7 +74,7 @@ async def lifespan(app):
     db.commit()
    finally: db.close()
    ru=language=='ru'
-   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть LOVEE 💜' if ru else 'LOVEEni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url))]])
+   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть LOVEE 💜' if ru else 'LOVEEni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url.rstrip('/')+('&' if '?' in settings.webapp_url else '?')+'v=20261224-bootfix1'))]])
    from .db import engine
    with engine.connect() as conn:
     row=conn.execute(text("SELECT value FROM app_settings WHERE key='welcome_photo_file_id'")).first()
