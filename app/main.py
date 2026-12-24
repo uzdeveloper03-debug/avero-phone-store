@@ -186,9 +186,9 @@ def save(d:ProfileIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
 @app.get('/api/discover')
 def discover(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);excluded={p.id}|{x[0] for x in db.query(Like.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Pass.to_id).filter_by(from_id=p.id).all()}|{x[0] for x in db.query(Block.blocked_id).filter_by(blocker_id=p.id).all()}|{x[0] for x in db.query(Block.blocker_id).filter_by(blocked_id=p.id).all()}
- q=select(Profile).where(Profile.active.is_(True),Profile.id.not_in(excluded))
+ q=select(Profile).where(Profile.active.is_(True),Profile.is_blocked.is_(False),Profile.is_virtual.is_(False),Profile.id.not_in(excluded))
  if p.looking_for!='any':q=q.where(Profile.gender==p.looking_for)
- q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(Profile.id).limit(1));return {'profile':view(x,db) if x else None}
+ q=q.where(or_(Profile.looking_for=='any',Profile.looking_for==p.gender));x=db.scalar(q.order_by(desc(Profile.created_at),desc(Profile.id)).limit(1));return {'profile':view(x,db) if x else None}
 @app.get('/api/profiles/{profile_id}')
 def public_profile(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  viewer=me(db,uid);p=db.get(Profile,profile_id)
