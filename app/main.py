@@ -38,6 +38,9 @@ async def lifespan(app):
   conn.execute(text('DELETE FROM profiles WHERE is_virtual=TRUE'))
   conn.execute(text('CREATE TABLE IF NOT EXISTS app_settings (key VARCHAR(80) PRIMARY KEY, value TEXT NOT NULL)'))
   conn.execute(text('CREATE TABLE IF NOT EXISTS user_activity (telegram_id BIGINT PRIMARY KEY, first_seen_at TIMESTAMP NOT NULL DEFAULT NOW(), last_active_at TIMESTAMP NOT NULL DEFAULT NOW())'))
+  conn.execute(text('ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN NOT NULL DEFAULT FALSE'))
+  conn.execute(text('ALTER TABLE profiles ADD COLUMN IF NOT EXISTS warning_count INTEGER NOT NULL DEFAULT 0'))
+  conn.execute(text('CREATE TABLE IF NOT EXISTS moderation_actions (id SERIAL PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, report_id INTEGER REFERENCES reports(id) ON DELETE SET NULL, action VARCHAR(20) NOT NULL, note TEXT NOT NULL DEFAULT \'\', created_at TIMESTAMP NOT NULL DEFAULT NOW())'))
  bot=None; task=None; setup_task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher(); app.state.bot=bot; app.state.dp=dp
@@ -145,6 +148,7 @@ class ReportIn(BaseModel): target_id:int;reason:str=Field(min_length=3,max_lengt
 def me(db,uid):
  p=db.scalar(select(Profile).where(Profile.telegram_id==uid))
  if not p: raise HTTPException(404,'Сначала создайте анкету')
+ if p.is_blocked: raise HTTPException(403,'Ваш аккаунт заблокирован администрацией LOVEE')
  return p
 def has_link(value):
  return bool(re.search(r'(?i)(https?://|www\.|t\.me/|telegram\.me/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b)',value or ''))
@@ -353,13 +357,12 @@ def admin_stats(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
 
 @app.get('/api/admin/users')
 def admin_users(q:str='',limit:int=50,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- require_admin(uid);limit=max(1,min(limit,100))
- stmt=select(Profile).where(Profile.is_virtual.is_(False)).order_by(desc(Profile.created_at)).limit(limit)
+ require_admin(uid);limit=max(1,min(limit,100));stmt=select(Profile).where(Profile.is_virtual.is_(False)).order_by(desc(Profile.created_at)).limit(limit)
  if q.strip():
   term='%'+q.strip()+'%'
   stmt=select(Profile).where(Profile.is_virtual.is_(False),or_(Profile.name.ilike(term),Profile.city.ilike(term),Profile.telegram_id.cast(String).ilike(term))).order_by(desc(Profile.created_at)).limit(limit)
  rows=db.scalars(stmt).all()
- return {'users':[{'id':p.id,'telegram_id':p.telegram_id,'name':p.name,'city':p.city,'gender':p.gender,'active':p.active} for p in rows]}
+ return {'users':[{'id':p.id,'telegram_id':p.telegram_id,'name':p.name,'city':p.city,'gender':p.gender,'active':p.active,'blocked':p.is_blocked,'warnings':p.warning_count} for p in rows]}
 
 @app.post('/api/admin/users/{profile_id}/toggle')
 def admin_toggle_user(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
@@ -367,16 +370,41 @@ def admin_toggle_user(profile_id:int,uid:int=Depends(telegram_user),db:Session=D
  if not p or p.is_virtual:raise HTTPException(404,'Пользователь не найден')
  p.active=not p.active;db.commit();return {'active':p.active}
 
+@app.post('/api/admin/reports/{report_id}/action')
+def admin_report_action(report_id:int,d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ require_admin(uid);r=db.get(Report,report_id)
+ if not r:raise HTTPException(404,'Жалоба не найдена')
+ action=d.get('action');note=str(d.get('note') or '')[:500]
+ if r.status!='new':raise HTTPException(409,'Жалоба уже обработана')
+ p=db.get(Profile,r.target_id)
+ if not p:raise HTTPException(404,'Анкета пользователя не найдена')
+ if action=='block':
+  p.is_blocked=True;p.active=False
+ elif action=='warn':
+  p.warning_count=(p.warning_count or 0)+1
+ elif action=='clear':
+  pass
+ else:raise HTTPException(400,'Неизвестное действие')
+ db.execute(text('INSERT INTO moderation_actions(profile_id,report_id,action,note) VALUES (:pid,:rid,:a,:n)'),{'pid':p.id,'rid':r.id,'a':action,'n':note})
+ r.status={'block':'blocked','warn':'warned','clear':'cleared'}[action]
+ db.commit();return {'ok':True,'action':action,'warnings':p.warning_count,'blocked':p.is_blocked}
+
+@app.post('/api/admin/users/{profile_id}/unblock')
+def admin_unblock_user(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ require_admin(uid);p=db.get(Profile,profile_id)
+ if not p:raise HTTPException(404,'Пользователь не найден')
+ p.is_blocked=False;p.active=True;db.commit();return {'ok':True}
+ 
 @app.get('/api/admin/reports')
 def admin_reports(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  require_admin(uid);rows=db.scalars(select(Report).order_by(Report.status,desc(Report.id)).limit(100)).all();out=[]
  for r in rows:
   reporter=db.get(Profile,r.reporter_id);target=db.get(Profile,r.target_id)
-  out.append({'id':r.id,'reason':r.reason,'status':r.status,'reporter':reporter.name if reporter else 'Удалён','target':target.name if target else 'Удалён'})
+  out.append({'id':r.id,'reason':r.reason,'status':r.status,'reporter':reporter.name if reporter else 'Удалён','target':target.name if target else 'Удалён','target_id':r.target_id,'target_blocked':bool(target.is_blocked) if target else False,'target_warnings':int(target.warning_count or 0) if target else 0})
  return {'reports':out}
 
 @app.post('/api/admin/reports/{report_id}/resolve')
 def admin_resolve_report(report_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  require_admin(uid);r=db.get(Report,report_id)
  if not r:raise HTTPException(404,'Жалоба не найдена')
- r.status='resolved';db.commit();return {'ok':True}
+ r.status='cleared';db.commit();return {'ok':True}
