@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
 from sqlalchemy.orm import Session
-from sqlalchemy import select,or_,and_,desc,text,func
+from sqlalchemy import select,or_,and_,desc,text,func,String
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
 from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonDefault,InlineKeyboardMarkup,InlineKeyboardButton,Update
