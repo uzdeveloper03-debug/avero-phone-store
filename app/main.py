@@ -371,7 +371,7 @@ def admin_toggle_user(profile_id:int,uid:int=Depends(telegram_user),db:Session=D
  p.active=not p.active;db.commit();return {'active':p.active}
 
 @app.post('/api/admin/reports/{report_id}/action')
-def admin_report_action(report_id:int,d:dict,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+async def admin_report_action(report_id:int,d:dict,request:Request,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  require_admin(uid);r=db.get(Report,report_id)
  if not r:raise HTTPException(404,'Жалоба не найдена')
  action=d.get('action');note=str(d.get('note') or '')[:500]
@@ -387,7 +387,14 @@ def admin_report_action(report_id:int,d:dict,uid:int=Depends(telegram_user),db:S
  else:raise HTTPException(400,'Неизвестное действие')
  db.execute(text('INSERT INTO moderation_actions(profile_id,report_id,action,note) VALUES (:pid,:rid,:a,:n)'),{'pid':p.id,'rid':r.id,'a':action,'n':note})
  r.status={'block':'blocked','warn':'warned','clear':'cleared'}[action]
- db.commit();return {'ok':True,'action':action,'warnings':p.warning_count,'blocked':p.is_blocked}
+ db.commit()
+ bot=getattr(request.app.state,'bot',None)
+ if bot:
+  try:
+   if action=='warn': await bot.send_message(p.telegram_id,'⚠️ Администрация LOVEE вынесла вам предупреждение. Пожалуйста, соблюдайте правила сообщества. Повторные нарушения могут привести к блокировке.')
+   elif action=='block': await bot.send_message(p.telegram_id,'Ваш аккаунт LOVEE заблокирован администрацией за нарушение правил. Если считаете это ошибкой, обратитесь в поддержку.')
+  except Exception: log.exception('Could not notify moderated user')
+ return {'ok':True,'action':action,'warnings':p.warning_count,'blocked':p.is_blocked}
 
 @app.post('/api/admin/users/{profile_id}/unblock')
 def admin_unblock_user(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
