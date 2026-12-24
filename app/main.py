@@ -1,6 +1,6 @@
 import asyncio,logging
 from contextlib import asynccontextmanager
-from datetime import date,datetime
+from datetime import date,datetime,timedelta
 from pathlib import Path
 import re,json,hmac
 from fastapi import FastAPI,Depends,HTTPException,UploadFile,File,Response,Request,Header
@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
 from sqlalchemy.orm import Session
-from sqlalchemy import select,or_,and_,desc,text
+from sqlalchemy import select,or_,and_,desc,text,func
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
 from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonDefault,InlineKeyboardMarkup,InlineKeyboardButton,Update
@@ -37,6 +37,7 @@ async def lifespan(app):
   conn.execute(text('''DELETE FROM profile_photos WHERE profile_id IN (SELECT id FROM profiles WHERE is_virtual=TRUE)'''))
   conn.execute(text('DELETE FROM profiles WHERE is_virtual=TRUE'))
   conn.execute(text('CREATE TABLE IF NOT EXISTS app_settings (key VARCHAR(80) PRIMARY KEY, value TEXT NOT NULL)'))
+  conn.execute(text('CREATE TABLE IF NOT EXISTS user_activity (telegram_id BIGINT PRIMARY KEY, first_seen_at TIMESTAMP NOT NULL DEFAULT NOW(), last_active_at TIMESTAMP NOT NULL DEFAULT NOW())'))
  bot=None; task=None; setup_task=None
  if settings.bot_token:
   bot=Bot(settings.bot_token); dp=Dispatcher(); app.state.bot=bot; app.state.dp=dp
@@ -111,6 +112,18 @@ async def lifespan(app):
    except asyncio.CancelledError: pass
   await bot.session.close()
 app=FastAPI(title='Tanishuv',lifespan=lifespan)
+ADMIN_TELEGRAM_ID=8439040735
+@app.middleware('http')
+async def track_authenticated_activity(request:Request,call_next):
+ response=await call_next(request)
+ if request.url.path.startswith('/api/'):
+  try:
+   uid=telegram_user(request.headers.get('authorization',''))
+   with engine.begin() as conn:
+    conn.execute(text('INSERT INTO user_activity (telegram_id,first_seen_at,last_active_at) VALUES (:uid,NOW(),NOW()) ON CONFLICT (telegram_id) DO UPDATE SET last_active_at=NOW()'),{'uid':uid})
+  except Exception:
+   pass
+ return response
 @app.post('/telegram/webhook')
 async def telegram_webhook(request:Request,x_telegram_bot_api_secret_token:str=Header(default='')):
  bot=request.app.state.bot; dp=request.app.state.dp
@@ -314,3 +327,56 @@ def delete(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  db.query(Photo).filter(Photo.profile_id==p.id).delete(synchronize_session=False)
  for model,cond in [(Message,Message.sender_id==p.id),(Report,or_(Report.reporter_id==p.id,Report.target_id==p.id)),(Like,or_(Like.from_id==p.id,Like.to_id==p.id)),(Pass,or_(Pass.from_id==p.id,Pass.to_id==p.id)),(Match,or_(Match.user1_id==p.id,Match.user2_id==p.id)),(Block,or_(Block.blocker_id==p.id,Block.blocked_id==p.id))]:db.query(model).filter(cond).delete(synchronize_session=False)
  db.delete(p);db.commit();return {'ok':True}
+
+
+from sqlalchemy import Table,Column,BigInteger,DateTime,MetaData
+UserActivity=Table('user_activity',MetaData(),Column('telegram_id',BigInteger,primary_key=True),Column('first_seen_at',DateTime),Column('last_active_at',DateTime))
+def require_admin(uid:int):
+ if uid!=ADMIN_TELEGRAM_ID: raise HTTPException(403,'Доступ запрещён')
+
+@app.get('/api/admin/stats')
+def admin_stats(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ require_admin(uid)
+ now=datetime.utcnow();today=now.replace(hour=0,minute=0,second=0,microsecond=0);yesterday=today-timedelta(days=1);week=now-timedelta(days=7);month=now-timedelta(days=30)
+ def count_profiles(start=None,end=None):
+  q=select(func.count(Profile.id)).where(Profile.is_virtual.is_(False))
+  if start is not None:q=q.where(Profile.created_at>=start)
+  if end is not None:q=q.where(Profile.created_at<end)
+  return int(db.scalar(q) or 0)
+ def active_count(start,end=None):
+  q=select(func.count(UserActivity.c.telegram_id)).where(UserActivity.c.last_active_at>=start)
+  if end is not None:q=q.where(UserActivity.c.last_active_at<end)
+  return int(db.scalar(q) or 0)
+ langs={str(k):int(v) for k,v in db.execute(select(LanguagePreference.language,func.count()).group_by(LanguagePreference.language)).all()}
+ genders={str(k):int(v) for k,v in db.execute(select(Profile.gender,func.count()).where(Profile.is_virtual.is_(False)).group_by(Profile.gender)).all()}
+ return {'total_users':count_profiles(),'new_users':{'today':count_profiles(today),'yesterday':count_profiles(yesterday,today),'week':count_profiles(week),'month':count_profiles(month)},'active_users':{'today':active_count(today),'yesterday':active_count(yesterday,today),'week':active_count(week),'month':active_count(month)},'languages':langs,'genders':genders,'reports_new':int(db.scalar(select(func.count(Report.id)).where(Report.status=='new')) or 0),'profiles_active':int(db.scalar(select(func.count(Profile.id)).where(Profile.active.is_(True),Profile.is_virtual.is_(False))) or 0),'matches_total':int(db.scalar(select(func.count(Match.id))) or 0),'messages_total':int(db.scalar(select(func.count(Message.id))) or 0)}
+
+@app.get('/api/admin/users')
+def admin_users(q:str='',limit:int=50,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ require_admin(uid);limit=max(1,min(limit,100))
+ stmt=select(Profile).where(Profile.is_virtual.is_(False)).order_by(desc(Profile.created_at)).limit(limit)
+ if q.strip():
+  term='%'+q.strip()+'%'
+  stmt=select(Profile).where(Profile.is_virtual.is_(False),or_(Profile.name.ilike(term),Profile.city.ilike(term),Profile.telegram_id.cast(String).ilike(term))).order_by(desc(Profile.created_at)).limit(limit)
+ rows=db.scalars(stmt).all()
+ return {'users':[{'id':p.id,'telegram_id':p.telegram_id,'name':p.name,'city':p.city,'gender':p.gender,'active':p.active} for p in rows]}
+
+@app.post('/api/admin/users/{profile_id}/toggle')
+def admin_toggle_user(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ require_admin(uid);p=db.get(Profile,profile_id)
+ if not p or p.is_virtual:raise HTTPException(404,'Пользователь не найден')
+ p.active=not p.active;db.commit();return {'active':p.active}
+
+@app.get('/api/admin/reports')
+def admin_reports(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ require_admin(uid);rows=db.scalars(select(Report).order_by(Report.status,desc(Report.id)).limit(100)).all();out=[]
+ for r in rows:
+  reporter=db.get(Profile,r.reporter_id);target=db.get(Profile,r.target_id)
+  out.append({'id':r.id,'reason':r.reason,'status':r.status,'reporter':reporter.name if reporter else 'Удалён','target':target.name if target else 'Удалён'})
+ return {'reports':out}
+
+@app.post('/api/admin/reports/{report_id}/resolve')
+def admin_resolve_report(report_id:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+ require_admin(uid);r=db.get(Report,report_id)
+ if not r:raise HTTPException(404,'Жалоба не найдена')
+ r.status='resolved';db.commit();return {'ok':True}
