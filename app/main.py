@@ -74,7 +74,7 @@ async def lifespan(app):
     await c.answer('Заявка пока не найдена. Откройте ссылку, отправьте заявку и нажмите проверку ещё раз.',show_alert=True)
     return
    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='🇷🇺 Русский',callback_data='lang:ru')],[InlineKeyboardButton(text="🇺🇿 O‘zbekcha",callback_data='lang:uz')]])
-   await c.message.answer('Заявка найдена! 💜\\nВыберите язык / Tilni tanlang:',reply_markup=kb)
+   await c.message.answer('Заявка найдена! 💜\nВыберите язык / Tilni tanlang:',reply_markup=kb)
    await c.answer('Заявка подтверждена')
   @dp.callback_query(lambda c: bool(c.data and c.data.startswith('lang:')))
   async def choose_language(c:CallbackQuery):
