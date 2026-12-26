@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select,or_,and_,desc,text,func,String
 from aiogram import Bot,Dispatcher
 from aiogram.filters import CommandStart,Command
-from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonDefault,InlineKeyboardMarkup,InlineKeyboardButton,Update,ChatJoinRequest
+from aiogram.types import Message as TMessage,CallbackQuery,ReplyKeyboardMarkup,KeyboardButton,WebAppInfo,BotCommand,MenuButtonDefault,InlineKeyboardMarkup,InlineKeyboardButton,Update
 from .config import settings
 from .db import Base,engine,get_db
 from .models import Profile,Like,Pass,Match,Message,Report,Block,LanguagePreference,Photo,PendingPhoto,CallSignal
@@ -38,7 +38,8 @@ async def lifespan(app):
   conn.execute(text('DELETE FROM profiles WHERE is_virtual=TRUE'))
   conn.execute(text('CREATE TABLE IF NOT EXISTS app_settings (key VARCHAR(80) PRIMARY KEY, value TEXT NOT NULL)'))
   conn.execute(text('CREATE TABLE IF NOT EXISTS user_activity (telegram_id BIGINT PRIMARY KEY, first_seen_at TIMESTAMP NOT NULL DEFAULT NOW(), last_active_at TIMESTAMP NOT NULL DEFAULT NOW())'))
-  conn.execute(text('CREATE TABLE IF NOT EXISTS club_join_requests (telegram_id BIGINT NOT NULL, chat_id BIGINT NOT NULL, requested_at TIMESTAMP NOT NULL DEFAULT NOW(), PRIMARY KEY (telegram_id, chat_id))'))
+  conn.execute(text('ALTER TABLE matches ADD COLUMN IF NOT EXISTS user1_read_at TIMESTAMP'))
+  conn.execute(text('ALTER TABLE matches ADD COLUMN IF NOT EXISTS user2_read_at TIMESTAMP'))
   conn.execute(text('ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_blocked BOOLEAN NOT NULL DEFAULT FALSE'))
   conn.execute(text('ALTER TABLE profiles ADD COLUMN IF NOT EXISTS warning_count INTEGER NOT NULL DEFAULT 0'))
   conn.execute(text('CREATE TABLE IF NOT EXISTS moderation_actions (id SERIAL PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE, report_id INTEGER REFERENCES reports(id) ON DELETE SET NULL, action VARCHAR(20) NOT NULL, note TEXT NOT NULL DEFAULT \'\', created_at TIMESTAMP NOT NULL DEFAULT NOW())'))
@@ -57,25 +58,10 @@ async def lifespan(app):
    except Exception:
     log.exception('Telegram bot setup failed; web app remains available')
   setup_task=asyncio.create_task(configure_bot())
-  @dp.chat_join_request()
-  async def club_join_request(event:ChatJoinRequest):
-   with engine.begin() as conn:
-    conn.execute(text('INSERT INTO club_join_requests (telegram_id,chat_id,requested_at) VALUES (:uid,:cid,NOW()) ON CONFLICT (telegram_id,chat_id) DO UPDATE SET requested_at=NOW()'),{'uid':event.from_user.id,'cid':event.chat.id})
-   log.info('Private club join request received from Telegram user %s',event.from_user.id)
   @dp.message(CommandStart())
   async def start(m:TMessage):
-   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='💜 Отправить заявку в частный клуб',url='https://t.me/+MXfn8kN-AqtmOGVi')],[InlineKeyboardButton(text='✅ Проверить заявку',callback_data='club:check')]])
-   await m.answer('Чтобы продолжить, отправьте заявку на вступление в частный клуб LOVEE. Принимать её вручную не нужно. После отправки нажмите «Проверить заявку».',reply_markup=kb)
-  @dp.callback_query(lambda c: c.data=='club:check')
-  async def check_club_request(c:CallbackQuery):
-   with engine.connect() as conn:
-    row=conn.execute(text('SELECT 1 FROM club_join_requests WHERE telegram_id=:uid LIMIT 1'),{'uid':c.from_user.id}).first()
-   if not row:
-    await c.answer('Заявка пока не найдена. Откройте ссылку, отправьте заявку и нажмите проверку ещё раз.',show_alert=True)
-    return
    kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='🇷🇺 Русский',callback_data='lang:ru')],[InlineKeyboardButton(text="🇺🇿 O‘zbekcha",callback_data='lang:uz')]])
-   await c.message.answer('Заявка найдена! 💜\nВыберите язык / Tilni tanlang:',reply_markup=kb)
-   await c.answer('Заявка подтверждена')
+   await m.answer('Добро пожаловать в LOVEE! 💜\\nВыберите язык / Tilni tanlang:',reply_markup=kb)
   @dp.callback_query(lambda c: bool(c.data and c.data.startswith('lang:')))
   async def choose_language(c:CallbackQuery):
    language=c.data.split(':',1)[1]
@@ -90,7 +76,7 @@ async def lifespan(app):
     db.commit()
    finally: db.close()
    ru=language=='ru'
-   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть LOVEE 💜' if ru else 'LOVEEni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url.rstrip('/')+('&' if '?' in settings.webapp_url else '?')+'v=20261226-privateclub1'))],[InlineKeyboardButton(text='💜 Частный клуб LOVEE' if ru else '💜 LOVEE yopiq klubi',url='https://t.me/+MXfn8kN-AqtmOGVi')]])
+   kb=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='Открыть LOVEE 💜' if ru else 'LOVEEni ochish 💜',web_app=WebAppInfo(url=settings.webapp_url.rstrip('/')+('&' if '?' in settings.webapp_url else '?')+'v=20261226-no-club1'))]])
    from .db import engine
    with engine.connect() as conn:
     row=conn.execute(text("SELECT value FROM app_settings WHERE key='welcome_photo_file_id'")).first()
@@ -261,11 +247,14 @@ def matches(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);rows=db.scalars(select(Match).where(or_(Match.user1_id==p.id,Match.user2_id==p.id)).order_by(desc(Match.created_at))).all();out=[]
  for m in rows:
   x=db.get(Profile,m.user2_id if m.user1_id==p.id else m.user1_id)
-  if x:out.append({'id':m.id,'profile':view(x,db)})
+  read_col='user1_read_at' if m.user1_id==p.id else 'user2_read_at'
+  read_at=db.execute(text(f"SELECT {read_col} FROM matches WHERE id=:mid"),{'mid':m.id}).scalar()
+  unread=db.execute(text("SELECT COUNT(*) FROM messages WHERE match_id=:mid AND sender_id<>:pid AND (:read_at IS NULL OR created_at>:read_at)"),{'mid':m.id,'pid':p.id,'read_at':read_at}).scalar() or 0
+  if x:out.append({'id':m.id,'profile':view(x,db),'unread_count':int(unread)})
  return {'matches':out}
 @app.get('/api/matches/{mid}/messages')
 def get_messages(mid:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
- p=me(db,uid);m=match_for(db,mid,p);other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);rows=db.scalars(select(Message).where(Message.match_id==mid).order_by(Message.id).limit(200)).all();return {'messages':[{'id':x.id,'mine':x.sender_id==p.id,'body':x.body} for x in rows]}
+ p=me(db,uid);m=match_for(db,mid,p);read_col='user1_read_at' if m.user1_id==p.id else 'user2_read_at';db.execute(text(f'UPDATE matches SET {read_col}=NOW() WHERE id=:mid'),{'mid':mid});db.commit();other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);rows=db.scalars(select(Message).where(Message.match_id==mid).order_by(Message.id).limit(200)).all();return {'messages':[{'id':x.id,'mine':x.sender_id==p.id,'body':x.body} for x in rows]}
 @app.post('/api/matches/{mid}/messages')
 async def send(mid:int,d:MessageIn,request:Request,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);m=match_for(db,mid,p);other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);body=d.body.strip()
