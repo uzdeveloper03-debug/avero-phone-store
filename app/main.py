@@ -249,7 +249,10 @@ def matches(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
   x=db.get(Profile,m.user2_id if m.user1_id==p.id else m.user1_id)
   read_col='user1_read_at' if m.user1_id==p.id else 'user2_read_at'
   read_at=db.execute(text(f"SELECT {read_col} FROM matches WHERE id=:mid"),{'mid':m.id}).scalar()
-  unread=db.execute(text("SELECT COUNT(*) FROM messages WHERE match_id=:mid AND sender_id<>:pid AND (:read_at IS NULL OR created_at>:read_at)"),{'mid':m.id,'pid':p.id,'read_at':read_at}).scalar() or 0
+  if read_at is None:
+   unread=db.execute(text("SELECT COUNT(*) FROM messages WHERE match_id=:mid AND sender_id<>:pid"),{'mid':m.id,'pid':p.id}).scalar() or 0
+  else:
+   unread=db.execute(text("SELECT COUNT(*) FROM messages WHERE match_id=:mid AND sender_id<>:pid AND created_at>:read_at"),{'mid':m.id,'pid':p.id,'read_at':read_at}).scalar() or 0
   if x:out.append({'id':m.id,'profile':view(x,db),'unread_count':int(unread)})
  return {'matches':out}
 @app.get('/api/matches/{mid}/messages')
