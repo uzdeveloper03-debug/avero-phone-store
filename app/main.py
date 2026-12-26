@@ -196,17 +196,39 @@ def public_profile(profile_id:int,uid:int=Depends(telegram_user),db:Session=Depe
  if p.id!=viewer.id and db.scalar(select(Block).where(or_(and_(Block.blocker_id==viewer.id,Block.blocked_id==p.id),and_(Block.blocker_id==p.id,Block.blocked_id==viewer.id)))): raise HTTPException(404,'Анкета недоступна')
  return {'profile':view(p,db)}
 
+async def send_bot_notice(request:Request,db:Session,telegram_id:int,ru_text:str,uz_text:str):
+ bot=getattr(request.app.state,'bot',None)
+ if not bot:return
+ pref=db.get(LanguagePreference,telegram_id)
+ language=pref.language if pref and pref.language in ('ru','uz') else 'ru'
+ text_to_send=ru_text if language=='ru' else uz_text
+ label='Открыть LOVEE 💜' if language=='ru' else 'LOVEEni ochish 💜'
+ url=settings.webapp_url.rstrip('/')+('&' if '?' in settings.webapp_url else '?')+'v=20261226-notifications1'
+ keyboard=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label,web_app=WebAppInfo(url=url))]])
+ try:
+  await bot.send_message(telegram_id,text_to_send,reply_markup=keyboard)
+ except Exception:
+  log.exception('Could not send LOVEE notification to Telegram user %s',telegram_id)
+
 @app.post('/api/like')
-def like(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+async def like(d:Target,request:Request,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);x=db.get(Profile,d.target_id)
- if not x or x.id==p.id or not x.active:raise HTTPException(404,'Анкета недоступна')
+ if not x or x.id==p.id or not x.active or x.is_blocked:raise HTTPException(404,'Анкета недоступна')
  if not db.scalar(select(Like).where(Like.from_id==p.id,Like.to_id==x.id)):db.add(Like(from_id=p.id,to_id=x.id));db.flush()
  mutual=db.scalar(select(Like).where(Like.from_id==x.id,Like.to_id==p.id));matched=False
  if mutual:
   a,b=sorted((p.id,x.id));existing=db.scalar(select(Match).where(Match.user1_id==a,Match.user2_id==b))
   if not existing:
    match=Match(user1_id=a,user2_id=b);db.add(match);db.flush();matched=True
- db.commit();return {'matched':matched,'name':x.name,'is_virtual':bool(x.is_virtual)}
+ db.commit()
+ if matched:
+  await send_bot_notice(request,db,p.telegram_id,
+   f'💜 Взаимная симпатия!\nВы понравились друг другу с {x.name}. Самое время познакомиться ближе!',
+   f'💜 O‘zaro yoqtirish!\nSiz {x.name} bilan bir-biringizga yoqdingiz. Endi yaqindan tanishing!')
+  await send_bot_notice(request,db,x.telegram_id,
+   f'💜 Взаимная симпатия!\nВы понравились друг другу с {p.name}. Самое время познакомиться ближе!',
+   f'💜 O‘zaro yoqtirish!\nSiz {p.name} bilan bir-biringizga yoqdingiz. Endi yaqindan tanishing!')
+ return {'matched':matched,'name':x.name,'is_virtual':bool(x.is_virtual)}
 @app.post('/api/pass')
 def skip(d:Target,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid)
@@ -229,14 +251,19 @@ def matches(uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
 def get_messages(mid:int,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);m=match_for(db,mid,p);other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);rows=db.scalars(select(Message).where(Message.match_id==mid).order_by(Message.id).limit(200)).all();return {'messages':[{'id':x.id,'mine':x.sender_id==p.id,'body':x.body} for x in rows]}
 @app.post('/api/matches/{mid}/messages')
-def send(mid:int,d:MessageIn,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
+async def send(mid:int,d:MessageIn,request:Request,uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
  p=me(db,uid);m=match_for(db,mid,p);other_id=m.user2_id if p.id==m.user1_id else m.user1_id;other=db.get(Profile,other_id);body=d.body.strip()
  if not body:raise HTTPException(400,'Пустое сообщение')
  if has_link(body): raise HTTPException(400,'Отправка ссылок запрещена')
  recent=db.scalar(select(Message).where(Message.sender_id==p.id).order_by(desc(Message.id)).limit(1))
  if recent and (datetime.utcnow()-recent.created_at).total_seconds()<1:raise HTTPException(429,'Подождите секунду')
  db.add(Message(match_id=mid,sender_id=p.id,body=body))
- db.commit();return {'ok':True}
+ db.commit()
+ if other and other.active and not other.is_blocked:
+  await send_bot_notice(request,db,other.telegram_id,
+   f'💬 У вас новое сообщение от {p.name}. Откройте LOVEE, чтобы прочитать и ответить.',
+   f'💬 Sizga {p.name} dan yangi xabar keldi. O‘qish va javob berish uchun LOVEE’ni oching.')
+ return {'ok':True}
 
 @app.post('/api/profile/photos')
 async def upload_photo(file:UploadFile=File(...),uid:int=Depends(telegram_user),db:Session=Depends(get_db)):
